@@ -91,7 +91,7 @@ def _fetch(corpus: Path, args, opener: Opener | None) -> int:
     return 1 if failures else 0
 
 
-def _embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path, Config | None]:
+def embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path, Config | None]:
     """The embedder chosen on the command line and the index file that belongs to it."""
     if args.embedder == "hash":
         print("embedder: offline hash embedder (dry run)")
@@ -102,7 +102,7 @@ def _embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path, Config | No
 
 
 def _search(corpus: Path, args) -> int:
-    embedder, store_path, _ = _embedder_and_index(corpus, args)
+    embedder, store_path, _ = embedder_and_index(corpus, args)
     if not store_path.exists():
         raise RetrievalError(f"{store_path} not found: run ingest first")
     store = SQLiteStore(store_path, embedder.index_name)
@@ -118,7 +118,7 @@ def _search(corpus: Path, args) -> int:
 
 
 def _ingest(corpus: Path, args) -> int:
-    embedder, store_path, config = _embedder_and_index(corpus, args)
+    embedder, store_path, config = embedder_and_index(corpus, args)
     chunk_size, chunk_overlap = (config.chunk_size, config.chunk_overlap) if config else (800, 100)
     store = SQLiteStore(store_path, embedder.index_name)
     try:

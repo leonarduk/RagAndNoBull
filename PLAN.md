@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (89 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval is built; the retrieval eval, answers and refusals are not, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (97 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval and its eval are built; answers and refusals are not, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -32,7 +32,8 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Ingestion pipeline and `fetch`, `snapshot` and `ingest` commands | Complete | Run on all 15 sources with `nomic-embed-text` through Ollama |
 | Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Complete | Snapshot `e02cfff641c9`, 442 chunks at 800/100 |
 | Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
-| Verified passages, retrieval eval and baseline (Session 3) | Not started | Passages drafted, not verified |
+| Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
+| Verified passages and baseline (Session 3) | Needs owner check | Passages drafted, not verified; the eval refuses to run until some are |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
@@ -64,7 +65,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Twelve modules in `app/` are built; the answer layer, the eval runner and pgvector are still planned.
+Twelve modules in `app/` are built, plus the retrieval eval in `evals/`; the answer layer, answer evals and pgvector are still planned.
 
 **Built**
 
@@ -81,7 +82,8 @@ Twelve modules in `app/` are built; the answer layer, the eval runner and pgvect
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
 | `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest` and `search`, each followed by `<corpus>` (then the question for `search`) |
-| `tests/` | 89 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
+| `tests/` | 97 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
@@ -90,7 +92,7 @@ Twelve modules in `app/` are built; the answer layer, the eval runner and pgvect
 
 - In `app/rag.py` or beside it: prompt, cited answers, refusal layers (Session 4).
 - API endpoint `/ask` and the CLI `ask` command (Session 4).
-- `evals/`: runner, metrics, results output, git-ignored (Session 3 onward).
+- In `evals/`: refusal and answer metrics, and the paired comparison of two runs (Session 4 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A configurable live-data word list in `travel/` settings (Session 4).
 - A `.github/` workflow running the eval subset and the quality gate (Week 3).
@@ -103,7 +105,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 2. **Report counts, intervals and paired comparisons.** Show "20/25" with a Wilson interval (about 61-91% for that example), never a bare percentage. Compare two runs question by question on the same questions: count those that got better and those that got worse, and apply an exact sign test. At least six changed questions, all in the same direction, are needed for p < 0.05. Otherwise record "no clear effect".
 3. **Score only verified rows.** Nothing goes in the README until the rows behind it are `verified=yes`. Rows marked `answerable=unclear` are resolved or left out.
 4. **Two splits.** Development (tune on it) and held-out (run once, at the end of Week 3). Set the refusal threshold by cross-validation within development; the set is too small for a separate calibration split. Draw the held-out rows with a recorded seed, stratified by question type, once the set reaches about 40 verified questions, and only from questions no run has used. The current 25 are development, so the later questions must supply the held-out rows and cover every type.
-5. **Define a retrieval hit by passage, not chunk id.** A hit is a retrieved chunk from an accepted source that overlaps the expected passage. Multi-passage questions list every passage needed, and a fact stated on several pages lists every accepted source. When chunk sizes differ, compare at a fixed context budget (total characters retrieved), not a fixed k, because five large chunks carry more text than five small ones.
+5. **Define a retrieval hit by passage, not chunk id.** A passage is found at rank r when the top r chunks from one accepted source together cover all of it, ignoring whitespace. Part of a passage is not a hit. Multi-passage questions list every passage needed, and a fact stated on several pages lists every accepted source. When chunk sizes differ, compare at a fixed context budget (total characters retrieved), not a fixed k, because five large chunks carry more text than five small ones.
 6. **Measure false refusals.** Report refusal precision and recall, and the share of answerable questions wrongly refused. A system that refuses everything must not score well.
 7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q16 and Q19), not only obvious live-data prompts.
 8. **Define live data narrowly (proposed).** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused. `AGENTS.md` and `DECISIONS.md` currently say "prices" without this distinction; update them together if the owner agrees.
@@ -137,8 +139,8 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 
 1. Owner: verify about 15 answerable questions. The `expected_snippet` passages are drafted; run `python -m app golden travel`, check each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
 2. **Done:** top-k retrieval returning scores and source metadata.
-3. Eval script: recall@k and MRR, using the hit definition in rule 5. First decide how much of a passage a chunk must cover: a chunk boundary splits the Portugal passport rule (Q17), so counting any overlap would score half an answer as a full hit. Commit: “add retrieval eval: recall@k and mrr”.
-4. Run the retrieval-only baseline with one command and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
+3. **Done:** retrieval eval with recall@k and MRR, using the hit definition in rule 5.
+4. Once the questions are verified, run the retrieval-only baseline with `python -m evals travel` and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
 
 ### Session 4: cited answers and refusals (about 2.5-3 hours), not started
 
@@ -234,7 +236,7 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: verify the golden answers, starting with about 15 answerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
-3. Agent, Session 3: decide how much of a passage counts as a hit, then build the retrieval eval.
+3. Agent, Session 3: once about 15 questions are verified, run the baseline and record run 0.
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
 6. Agent, when asked: build Session 3 (retrieval baseline), then Session 4 (cited answers, refusals).
@@ -261,6 +263,7 @@ python -m app snapshot travel     # record checksums in travel/snapshot.json; --
 python -m app golden travel       # check golden passages; writes data/travel/golden-check.md
 python -m app ingest travel       # chunk, embed, store; logs provider and model
 python -m app search travel "Do I need a visa for Spain?"   # closest chunks; add --embedder hash for the dry-run index
+python -m evals travel            # score retrieval on verified questions; add --include-unverified to debug
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
 ```
