@@ -42,6 +42,42 @@ def test_html_collapses_blank_lines():
     assert "\n\n\n" not in text and text.startswith("a") and text.endswith("c")
 
 
+def test_html_keeps_markers_with_their_text():
+    page = "<main><h1>\n   Spain\n </h1><ul><li>\n <p>First item</p></li><li> <a href='#'>Second</a></li></ul></main>"
+    assert html_to_text(page).text == "# Spain\n- First item\n- Second"
+
+
+def test_html_drops_empty_headings_and_bullets():
+    assert html_to_text("<h2> </h2><ul><li></li><li>Kept</li></ul><p>End</p>").text == "- Kept\nEnd"
+
+
+def test_html_source_line_breaks_are_spaces_except_in_pre():
+    assert html_to_text("<p>within the\n     same sentence</p>").text == "within the same sentence"
+    assert html_to_text("<pre>one\ntwo</pre>").text == "one\ntwo"
+
+
+def test_html_joins_cells_that_wrap_their_text_in_blocks():
+    page = "<table><tr>\n<td><p>Item</p></td>\n<td><p>Price</p></td></tr><tr><td>A</td><td>B</td></tr></table>"
+    assert html_to_text(page).text == "Item | Price\nA | B"
+
+
+def test_html_keeps_rows_apart_when_the_first_cell_is_empty():
+    page = "<table><tr><td></td><td>North</td></tr><tr><td></td><td>South</td></tr></table>"
+    assert html_to_text(page).text == "| North\n| South"
+
+
+def test_html_drops_wiki_furniture_but_keeps_what_follows():
+    page = (
+        "<main><div role='navigation'>x</div><div class='toc'><div>Contents</div><ul><li>1 Get in</li></ul></div>"
+        "<h2>Get in</h2><span class='mw-editsection'><span>[</span><a>edit</a><span>]</span></span><p>By train.</p></main>"
+    )
+    assert html_to_text(page).text == "## Get in\nBy train."
+
+
+def test_html_title_ignores_svg_titles():
+    assert html_to_text("<head><title>Page</title></head><body><svg><title>Open</title></svg>x</body>").title == "Page"
+
+
 def test_read_document_by_extension(tmp_path):
     (tmp_path / "a.html").write_text(PAGE, encoding="utf-8")
     (tmp_path / "b.txt").write_text("plain   text\n\n\n\nmore", encoding="utf-8")
