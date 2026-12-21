@@ -10,7 +10,7 @@ providers:
 roles:                               # role -> provider profile and model; model names change often
   embed:    { provider: ollama,   model: nomic-embed-text }
   generate: { provider: ollama,   model: qwen2.5:7b-instruct }
-  judge:    { provider: deepseek, model: deepseek-chat }   # check the provider's current model names
+  judge:    { provider: deepseek, model: deepseek-flash }  # model names change often: check the provider docs
 chunking:
   size: 800
   overlap: 100
