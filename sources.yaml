@@ -1,0 +1,144 @@
+# Corpus sources. Draft from the Session 1 corpus test.
+#
+# commit_text: false means the repo holds this URL only; the download script fetches it.
+# checked_on is the date the licence was last checked. The retrieval date of each
+# document is written by the download script when it fetches the page.
+# licence_verified: false means the licence has not been confirmed from the publisher.
+
+sources:
+  - id: fcdo-spain-entry
+    title: FCDO travel advice, Spain, entry requirements
+    url: https://www.gov.uk/foreign-travel-advice/spain/entry-requirements
+    publisher: UK Foreign, Commonwealth and Development Office
+    licence: Open Government Licence v3.0
+    licence_evidence: Page footer states all content is under the OGL v3.0 except where otherwise stated
+    licence_verified: true
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: Changes often (EES and Schengen entry rules). Stale-risk source.
+
+  - id: fcdo-spain-safety
+    title: FCDO travel advice, Spain, safety and security
+    url: https://www.gov.uk/foreign-travel-advice/spain/safety-and-security
+    publisher: UK Foreign, Commonwealth and Development Office
+    licence: Open Government Licence v3.0
+    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; page footer not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+
+  - id: fcdo-spain-warnings
+    title: FCDO travel advice, Spain, warnings and insurance
+    url: https://www.gov.uk/foreign-travel-advice/spain/warnings-and-insurance
+    publisher: UK Foreign, Commonwealth and Development Office
+    licence: Open Government Licence v3.0
+    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; page footer not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+
+  - id: fcdo-portugal-entry
+    title: FCDO travel advice, Portugal, entry requirements
+    url: https://www.gov.uk/foreign-travel-advice/portugal/entry-requirements
+    publisher: UK Foreign, Commonwealth and Development Office
+    licence: Open Government Licence v3.0
+    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; this page's footer not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: Also covers Madeira, Porto Santo and the Azores.
+
+  - id: fcdo-portugal-summary
+    title: FCDO travel advice, Portugal, summary and warnings
+    url: https://www.gov.uk/foreign-travel-advice/portugal
+    publisher: UK Foreign, Commonwealth and Development Office
+    licence: Open Government Licence v3.0
+    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; this page's footer not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+
+  - id: wikivoyage-portugal
+    title: Wikivoyage, Portugal
+    url: https://en.wikivoyage.org/wiki/Portugal
+    publisher: Wikivoyage contributors
+    licence: CC BY-SA 4.0
+    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
+    licence_verified: true
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: Share-alike. Keep attribution if any text is ever quoted in the repo. The page content itself could not be read during the draft; read it before relying on it.
+
+  - id: wikivoyage-spain
+    title: Wikivoyage, Spain
+    url: https://en.wikivoyage.org/wiki/Spain
+    publisher: Wikivoyage contributors
+    licence: CC BY-SA 4.0
+    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
+    licence_verified: true
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: URL not yet opened. Check it loads before adding to the download script.
+
+  - id: renfe-luggage
+    title: Renfe, carrying luggage on the train
+    url: https://www.renfe.com/es/en/travel/informacion-util/luggage/politica-de-equipajes
+    publisher: Renfe Viajeros
+    licence: None stated (treat as all rights reserved)
+    licence_evidence: No copyright or reuse statement found in the page text
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: URL only. Check the site's terms and robots rules before fetching automatically. Rules differ for Avlo and for Catalonia trains.
+
+  - id: renfe-special-luggage
+    title: Renfe, special luggage
+    url: https://www.renfe.com/es/en/travel/useful-information/luggage/equipajes-especiales
+    publisher: Renfe Viajeros
+    licence: None stated (treat as all rights reserved)
+    licence_evidence: Not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+
+  - id: eu-rail-passenger-rights
+    title: Your Europe, rail passenger rights
+    url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_ja.htm
+    publisher: European Commission (Your Europe)
+    licence: CC BY 4.0 (likely, under the Commission reuse policy)
+    licence_evidence: The page has no statement of its own; the EU legal notice says EU-owned content is CC BY 4.0 unless indicated. Confirm via the page's Legal notice link
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: The URL ends in index_ja.htm. Use the English version (index_en.htm) if it exists, and confirm it before the download script uses it.
+
+  - id: eu-rail-faq
+    title: Your Europe, rail passenger rights FAQ
+    url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/faq/indexamp_en.htm
+    publisher: European Commission (Your Europe)
+    licence: CC BY 4.0 (likely, under the Commission reuse policy)
+    licence_evidence: Same as eu-rail-passenger-rights
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+
+  - id: eurlex-rail-summary
+    title: EUR-Lex, summary of Regulation (EU) 2021/782 on rail passengers' rights
+    url: https://eur-lex.europa.eu/EN/legal-content/summary/eu-rail-passengers-rights.html
+    publisher: Publications Office of the European Union
+    licence: Not yet checked (EUR-Lex has its own copyright notice)
+    licence_evidence: Not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
+    notes: Legal text; useful for multi-passage questions. Read EUR-Lex's own legal notice first.
+
+  - id: europarl-passenger-rights
+    title: European Parliament fact sheet, passenger rights
+    url: https://www.europarl.europa.eu/factsheets/en/sheet/48/les-droits-des-passagers
+    publisher: European Parliament
+    licence: Not yet checked (Parliament has its own legal notice)
+    licence_evidence: Not yet checked
+    licence_verified: false
+    checked_on: 2026-12-21
+    commit_text: false
