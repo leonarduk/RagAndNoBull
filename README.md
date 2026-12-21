@@ -32,7 +32,11 @@ Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIO
 
 ### Run 0: retrieval baseline (21 December 2026)
 
-How often search returns the passages needed to answer a question. A passage counts only if the top `k` chunks cover all of it.
+How often search returns the passages needed to answer a question. A passage counts as found only if the top `k` chunks cover all of it.
+
+- **Recall@k:** the share of its needed passages found for each question, averaged over the questions. A question with one of two passages found scores 0.5, so at k=5 this is (12 + 3 × 0.5) / 15 = 0.900.
+- **Every passage found:** stricter, as a question with only some of its passages found counts as a miss.
+- **MRR@10:** 1 / the rank at which the first needed passage is complete, averaged over the questions.
 
 | Top k | Recall@k | Questions with every passage found | 95% interval |
 | --- | --- | --- | --- |
