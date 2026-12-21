@@ -4,7 +4,7 @@ Status as of 21 December 2026.
 
 ## Purpose and precedence
 
-This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo. In Week 1, Sessions 1 and 2 and the pre-flight are built, and Session 3 is in progress.
+This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo. In Week 1, Sessions 1 and 2 and the pre-flight are built, and so is Session 3, with a first retrieval baseline. Session 4 is next.
 
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
@@ -33,7 +33,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Complete | Snapshot `e02cfff641c9`, 442 chunks at 800/100 |
 | Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
 | Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
-| Verified passages and baseline (Session 3) | Needs owner check | Passages drafted, not verified; the eval refuses to run until some are |
+| Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
@@ -115,7 +115,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 and 2 are built; the pre-flight is done, so next is the retrieval baseline, then answers. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, so next is cited answers and refusals. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -135,12 +135,12 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 - **Code:** separate document and query embedding with configurable prefixes, dated snapshots, `certifi` support, and a Windows-safe path test.
 - **Found, not fixed:** Wikivoyage is 67% of the chunks and may crowd out official pages. Its passport-validity advice for Portugal conflicts with GOV.UK, so Session 4 needs a rule that official sources win. Your Europe’s visa tool states each condition just above its answer, so a chunk boundary can separate them; check this in the chunking experiments.
 
-### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), in progress
+### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), done
 
 1. **Done:** the owner verified 15 answerable questions. To check more, run `python -m app golden travel`, compare each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
 2. **Done:** top-k retrieval returning scores and source metadata.
 3. **Done:** retrieval eval with recall@k and MRR, using the hit definition in rule 5.
-4. Once the questions are verified, run the retrieval-only baseline with `python -m evals travel` and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
+4. **Done:** run 0 recorded in the README. At k=5 it misses Q2, Q12 and Q22, which all need more than one passage. Consider a larger k for Session 4: k=10 finds everything for 14 of 15, at about twice the text.
 
 ### Session 4: cited answers and refusals (about 2.5-3 hours), not started
 
@@ -230,16 +230,16 @@ The travel corpus has 15 listed sources and 25 drafted questions; the owner has 
 
 ## Open items, risks and commands
 
-Eight items are open; the first four are the owner’s and block a trustworthy baseline, and the rest the agent can take once asked.
+Eight items are open; the first four need the owner, and the rest the agent can take once asked.
 
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look), decide Q9, and check the five unanswerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
-3. Agent, Session 3: once about 15 questions are verified, run the baseline and record run 0.
+3. Owner or agent: choose k for the answer step (rule 2 applies: the k=5 and k=10 difference is two questions).
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
-6. Agent, when asked: build Session 3 (retrieval baseline), then Session 4 (cited answers, refusals).
+6. Agent, when asked: build Session 4 (cited answers, refusals).
 7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 

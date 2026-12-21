@@ -2,7 +2,7 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** No results yet. The numbers will be published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+**Status: work in progress.** The first retrieval baseline is below; there are no answer or refusal results yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
 
 ## What it is meant to do
 
@@ -30,7 +30,25 @@ Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIO
 
 ## Results
 
-Not yet available.
+### Run 0: retrieval baseline (21 December 2026)
+
+How often search returns the passages needed to answer a question. A passage counts only if the top `k` chunks cover all of it.
+
+| Top k | Recall@k | Questions with every passage found | 95% interval |
+| --- | --- | --- | --- |
+| 1 | 0.467 | 6/15 | 20-64% |
+| 3 | 0.600 | 8/15 | 30-75% |
+| 5 | 0.900 | 12/15 | 55-93% |
+| 10 | 0.983 | 14/15 | 70-99% |
+
+MRR@10: 0.666.
+
+- **Setup:** 15 verified questions needing 23 passages; 442 chunks of up to 800 characters from 15 pages; `nomic-embed-text` through Ollama; snapshot `e02cfff641c9`, golden set `5d2c967ff9d2`.
+- **Small sample:** the intervals are wide, so treat this as a starting point for comparisons, not a measure of quality in general.
+- **Not a random sample:** the questions easiest to check were verified first. Four answerable questions are not verified yet and are left out.
+- **Misses at 5:** Q2, Q12 and Q22. All three need more than one passage.
+
+To repeat it, set up `config.yaml` and Ollama, then run `python -m app fetch travel`, `python -m app ingest travel` and `python -m evals travel`. The live pages change, so a new download may not match the snapshot; the eval stops if it doesn't.
 
 ## Licence
 
