@@ -1,6 +1,6 @@
 id,question,type,expected_source,expected_answer_notes,answerable,verified,held_out
-1,What passport validity does Spain require for a UK visitor?,list,fcdo-spain-entry: Passport validity requirements,Issued less than 10 years before arrival; expiry at least 3 months after the day you plan to leave the Schengen area,yes,no,
-2,How long can a UK visitor stay in Spain without a visa?,factual,fcdo-spain-entry: Visa requirements,Up to 90 days in any 180-day period; visits in the previous 180 days count toward the 90,yes,no,
+1,What passport validity does Spain require for a UK passport holder?,list,fcdo-spain-entry: Passport validity requirements,Issued less than 10 years before arrival; expiry at least 3 months after the day you plan to leave the Schengen area,yes,no,
+2,How long can a UK passport holder stay in Spain without a visa?,factual,fcdo-spain-entry: Visa requirements,Up to 90 days in any 180-day period; visits in the previous 180 days count toward the 90,yes,no,
 3,What might border control in Spain ask you to show?,list,fcdo-spain-entry: entry section,Return or onward ticket; proof of travel insurance; enough money for the stay; hotel booking or proof of address; invitation or proof of address if staying with others,yes,no,
 4,At what amount must cash be declared when entering Spain?,factual,fcdo-spain-entry: Customs rules,"Cash or travellers' cheques of 10,000 euros or more",yes,no,
 5,How much luggage can I take on a regular Renfe train?,factual,renfe-luggage,"Up to 3 pieces; each at most 85x55x35 cm; check the exact wording of the weight and length limit on the page (the draft summary read '25 kg or 290 cm', which may be ambiguous)",yes,no,
