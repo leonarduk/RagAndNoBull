@@ -20,7 +20,7 @@ certs = ["certifi"]  # root certificates for fetch, needed on some Windows machi
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "evals*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
