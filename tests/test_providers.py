@@ -7,6 +7,7 @@ from app.providers import (
     OpenAIEmbedder,
     OpenAIGenerator,
     ProviderError,
+    build_generator,
     check_role,
     load_config,
     parse_config,
@@ -140,3 +141,22 @@ def test_document_and_query_prefixes_are_sent_and_recorded_with_the_index():
     assert embedder.embed_query("c").shape == (2,)
     assert sent == ["doc: a", "doc: b", "query: c"]
     assert embedder.model_name == "m" and embedder.index_name != "m" and "doc: " in embedder.index_name
+
+
+def _generate(reply, **role):
+    config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x"}},
+                           "roles": {"generate": {"provider": "p", "model": "m", **role}}})
+    sent = []
+    generator = build_generator(config, transport=lambda url, headers, payload: sent.append(payload) or reply)
+    return generator.generate([{"role": "user", "content": "hi"}]), sent[0]
+
+
+def test_reasoning_effort_is_sent_only_when_configured():
+    reply = {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+    assert "reasoning_effort" not in _generate(reply)[1]
+    assert _generate(reply, reasoning_effort="none")[1]["reasoning_effort"] == "none"
+
+
+def test_a_reply_cut_off_by_the_token_limit_is_an_error():
+    with pytest.raises(ProviderError, match="ran out of tokens"):
+        _generate({"choices": [{"message": {"content": "Half an ans"}, "finish_reason": "length"}]})

@@ -59,6 +59,7 @@ class RoleAssignment:
     model: str
     document_prefix: str = ""  # embed role only: some models expect a task prefix on each text
     query_prefix: str = ""
+    reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -107,6 +108,7 @@ def parse_config(data: dict) -> Config:
             str(model),
             document_prefix=str(spec.get("document_prefix") or ""),
             query_prefix=str(spec.get("query_prefix") or ""),
+            reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
     chunking = data.get("chunking") or {}
     store = data.get("store") or {}
@@ -205,11 +207,14 @@ class OpenAIEmbedder(_OpenAICompat):
 
 class OpenAIGenerator(_OpenAICompat):
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
-        reply = self._call(
-            "/chat/completions",
-            {"model": self.model_name, "messages": messages, "temperature": temperature},
-        )
+        payload = {"model": self.model_name, "messages": messages, "temperature": temperature}
+        if self.assignment.reasoning_effort:
+            payload["reasoning_effort"] = self.assignment.reasoning_effort
+        reply = self._call("/chat/completions", payload)
         try:
+            if reply["choices"][0].get("finish_reason") == "length":
+                raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
+                                    "use a larger context window, fewer chunks or, for a thinking model, reasoning_effort: none")
             return reply["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
