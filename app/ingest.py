@@ -46,7 +46,7 @@ def ingest_source(
     chunks = chunk_text(document.text, chunk_size, chunk_overlap)
     if not chunks:
         raise IngestError("no text extracted (empty page, or content loaded by scripts)")
-    vectors = embedder.embed([chunk.text for chunk in chunks])
+    vectors = embedder.embed_documents([chunk.text for chunk in chunks])
     if len(vectors) != len(chunks):
         raise IngestError(f"embedder returned {len(vectors)} vectors for {len(chunks)} chunks")
     common = {

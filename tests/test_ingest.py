@@ -35,7 +35,7 @@ def test_ingest_stores_chunks_with_citation_metadata(tmp_path, store):
     meta = info.metadata
     assert meta["title"] == "Demo page" and meta["url"] == ENTRY.url and meta["licence"] == "OGL v3.0"
     assert meta["retrieved_on"] == "2027-01-04" and meta["licence_verified"] is True
-    hit = store.search(EMBED.embed(["item number 42 on the train"])[0], k=1)[0]
+    hit = store.search(EMBED.embed_query("item number 42 on the train"), k=1)[0]
     assert "42" in hit.text and hit.metadata["end"] > hit.metadata["start"]
 
 
@@ -56,7 +56,7 @@ def test_failed_embedding_leaves_the_index_unchanged(tmp_path, store):
     class Broken:
         model_name = EMBED.model_name
 
-        def embed(self, texts):
+        def embed_documents(self, texts):
             raise ProviderError("server down")
 
     with pytest.raises(ProviderError):

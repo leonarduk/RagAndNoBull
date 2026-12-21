@@ -8,7 +8,11 @@ providers:
     base_url: https://api.deepseek.com
     api_key_env: DEEPSEEK_API_KEY    # required; set it in your shell
 roles:                               # role -> provider profile and model; model names change often
-  embed:    { provider: ollama,   model: nomic-embed-text }
+  embed:
+    provider: ollama
+    model: nomic-embed-text
+    document_prefix: "search_document: "   # what nomic-embed-text expects; remove both for models without prefixes
+    query_prefix: "search_query: "
   generate: { provider: ollama,   model: qwen2.5:7b-instruct }
   judge:    { provider: deepseek, model: deepseek-flash }  # model names change often: check the provider docs
 chunking:

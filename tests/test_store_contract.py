@@ -9,7 +9,7 @@ EMBED = HashEmbedder(dim=64)
 
 
 def chunk(source, index, text, **metadata):
-    return NewChunk(source, index, text, EMBED.embed([text])[0], metadata)
+    return NewChunk(source, index, text, EMBED.embed_query(text), metadata)
 
 
 def seed(store):
@@ -24,7 +24,7 @@ def seed(store):
 
 
 def query(text):
-    return EMBED.embed([text])[0]
+    return EMBED.embed_query(text)
 
 
 def test_search_returns_best_match_first_with_metadata(store_factory):

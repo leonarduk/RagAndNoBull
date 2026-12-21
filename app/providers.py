@@ -57,6 +57,8 @@ class RoleAssignment:
     role: str
     profile: Profile
     model: str
+    document_prefix: str = ""  # embed role only: some models expect a task prefix on each text
+    query_prefix: str = ""
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -99,7 +101,13 @@ def parse_config(data: dict) -> Config:
             raise ConfigError(f"role '{role}' uses unknown provider '{provider}'")
         if not model:
             raise ConfigError(f"role '{role}' needs a model name")
-        roles[role] = RoleAssignment(role, providers[provider], str(model))
+        roles[role] = RoleAssignment(
+            role,
+            providers[provider],
+            str(model),
+            document_prefix=str(spec.get("document_prefix") or ""),
+            query_prefix=str(spec.get("query_prefix") or ""),
+        )
     chunking = data.get("chunking") or {}
     store = data.get("store") or {}
     return Config(
@@ -124,9 +132,13 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 
 class Embedder(Protocol):
     model_name: str
+    index_name: str  # what the store records: the model plus anything else that changes document vectors
 
-    def embed(self, texts: Sequence[str]) -> np.ndarray:
-        """Return an (n, dim) float32 array, one row per text."""
+    def embed_documents(self, texts: Sequence[str]) -> np.ndarray:
+        """Embed passages for the index: an (n, dim) float32 array, one row per text."""
+
+    def embed_query(self, text: str) -> np.ndarray:
+        """Embed one question for searching the index: a (dim,) float32 vector."""
 
 
 class Generator(Protocol):
@@ -168,8 +180,16 @@ class OpenAIEmbedder(_OpenAICompat):
     def __init__(self, assignment: RoleAssignment, transport: Transport | None = None, batch_size: int = 64):
         super().__init__(assignment, transport)
         self.batch_size = batch_size
+        prefix = assignment.document_prefix
+        self.index_name = f"{assignment.model} document_prefix={prefix!r}" if prefix else assignment.model
 
-    def embed(self, texts: Sequence[str]) -> np.ndarray:
+    def embed_documents(self, texts: Sequence[str]) -> np.ndarray:
+        return self._embed([self.assignment.document_prefix + text for text in texts])
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self._embed([self.assignment.query_prefix + text])[0]
+
+    def _embed(self, texts: Sequence[str]) -> np.ndarray:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self.batch_size):
             batch = list(texts[start : start + self.batch_size])
@@ -231,9 +251,12 @@ class HashEmbedder:
 
     def __init__(self, dim: int = 256):
         self.dim = dim
-        self.model_name = f"hash-embedder-{dim}"
+        self.model_name = self.index_name = f"hash-embedder-{dim}"
 
-    def embed(self, texts: Sequence[str]) -> np.ndarray:
+    def embed_query(self, text: str) -> np.ndarray:
+        return self.embed_documents([text])[0]
+
+    def embed_documents(self, texts: Sequence[str]) -> np.ndarray:
         out = np.zeros((len(texts), self.dim), dtype=np.float32)
         for row, text in enumerate(texts):
             for word in _WORD.findall(text.lower()):

@@ -64,7 +64,7 @@ def _ingest(corpus: Path, args) -> int:
         print(check_role(assignment, probe=True))
         embedder, chunk_size, chunk_overlap = build_embedder(config), config.chunk_size, config.chunk_overlap
         store_path = Path(config.store_path.format(corpus=corpus.name))
-    store = SQLiteStore(store_path, embedder.model_name)
+    store = SQLiteStore(store_path, embedder.index_name)
     try:
         report = ingest_corpus(corpus, store, embedder, chunk_size, chunk_overlap, args.data_root)
     finally:

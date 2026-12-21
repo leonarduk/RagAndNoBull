@@ -81,7 +81,7 @@ def test_openai_embedder_batches_and_orders_by_index():
         return {"data": list(reversed(data))}  # out of order on purpose
 
     embedder = OpenAIEmbedder(config.role("embed"), transport, batch_size=2)
-    vectors = embedder.embed(["a", "bb", "ccc"])
+    vectors = embedder.embed_documents(["a", "bb", "ccc"])
     assert vectors.shape == (3, 2)
     assert vectors[:, 0].tolist() == [1.0, 2.0, 3.0]
     assert [c[2] for c in calls] == [["a", "bb"], ["ccc"]]
@@ -93,7 +93,7 @@ def test_openai_embedder_rejects_wrong_count():
     config = parse_config(CONFIG)
     embedder = OpenAIEmbedder(config.role("embed"), lambda u, h, p: {"data": []})
     with pytest.raises(ProviderError, match="0 embeddings for 1 inputs"):
-        embedder.embed(["x"])
+        embedder.embed_documents(["x"])
 
 
 def test_openai_generator_returns_text_and_rejects_bad_shape():
@@ -107,14 +107,14 @@ def test_openai_generator_returns_text_and_rejects_bad_shape():
 
 def test_hash_embedder_is_deterministic_normalised_and_prefers_shared_words():
     embedder = HashEmbedder()
-    a, b, c = embedder.embed(["train luggage limit", "luggage limit on the train", "passport validity rules"])
-    assert embedder.embed(["train luggage limit"])[0].tolist() == a.tolist()
+    a, b, c = embedder.embed_documents(["train luggage limit", "luggage limit on the train", "passport validity rules"])
+    assert embedder.embed_documents(["train luggage limit"])[0].tolist() == a.tolist()
     assert abs(float(a @ a) - 1.0) < 1e-5
     assert float(a @ b) > float(a @ c)
 
 
 def test_hash_embedder_handles_empty_text():
-    vectors = HashEmbedder().embed([""])
+    vectors = HashEmbedder().embed_documents([""])
     assert vectors.shape == (1, 256) and not vectors.any()
 
 
@@ -122,3 +122,21 @@ def test_fake_generator_scripts_replies_and_records_calls():
     fake = FakeGenerator(["first", "second"])
     assert [fake.generate([{"role": "user", "content": "q"}]) for _ in range(3)] == ["first", "second", "second"]
     assert len(fake.calls) == 3
+
+
+def test_document_and_query_prefixes_are_sent_and_recorded_with_the_index():
+    config = parse_config({
+        "providers": {"local": {"base_url": "http://localhost:1/v1", "api_key_fallback": "x"}},
+        "roles": {"embed": {"provider": "local", "model": "m", "document_prefix": "doc: ", "query_prefix": "query: "}},
+    })
+    sent = []
+
+    def transport(url, headers, payload):
+        sent.extend(payload["input"])
+        return {"data": [{"index": i, "embedding": [1.0, 0.0]} for i in range(len(payload["input"]))]}
+
+    embedder = OpenAIEmbedder(config.role("embed"), transport)
+    assert embedder.embed_documents(["a", "b"]).shape == (2, 2)
+    assert embedder.embed_query("c").shape == (2,)
+    assert sent == ["doc: a", "doc: b", "query: c"]
+    assert embedder.model_name == "m" and embedder.index_name != "m" and "doc: " in embedder.index_name
