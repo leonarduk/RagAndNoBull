@@ -10,11 +10,11 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
 - **Repo:** `github.com/leonarduk/RagAndNoBull` (renamed from RagToNoBull on 21 Dec 2026), PolyForm Noncommercial 1.0.0. The local git remote still uses the old URL and works through GitHub’s redirect.
 - **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push until they say “push”.
-- **Git state (21 December 2026):** remote `main` is at `be72ad5`, which includes the six Session 2 commits (`1ad509c` to `aa057ea`) and this doc's first version. Check `git log origin/main` before trusting this line.
+- **Git state:** check `git log origin/main` and `git status`; this doc does not track commits.
 
 ## Status at a glance
 
-Sessions 1 and 2 are built and tested offline (57 tests: all were reported passing where they were written; on Windows 56 pass and `test_raw_dir_is_per_corpus` fails because it expects forward slashes). Everything from retrieval onward is not started, and four items need the owner’s own checking against real pages.
+Sessions 1 and 2 and the pre-flight are built (70 offline tests pass on Windows), and all 15 sources download and convert. Retrieval onward is not started, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -23,14 +23,14 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Repo setup: README, `.gitignore`, `DECISIONS.md`, licence, `AGENTS.md` and `CLAUDE.md`, description, rename | Complete | Pushed |
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
-| Source manifest `travel/sources.yaml` | Needs owner check | 17 sources, 3 licences verified, 14 unverified |
+| Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
 | Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, all `verified=no`, none held out yet |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
-| Document conversion, manifest loader, downloader | Needs owner check | Offline tests pass; never run on real pages |
+| Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
 | SQLite store and contract tests | Complete | `app/store.py`, 12 contract tests |
-| Ingestion pipeline and `fetch` and `ingest` commands | Needs owner check | Dry run with stub pages and the hash embedder only |
-| Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Not started |  |
+| Ingestion pipeline and `fetch`, `snapshot` and `ingest` commands | Complete with the hash embedder | Not yet run with a real embedding model |
+| Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Complete | Snapshot `e02cfff641c9`, 442 chunks at 800/100 |
 | Verified passages, retrieval, retrieval eval and baseline (Session 3) | Not started |  |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
@@ -63,7 +63,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Nine modules in `app/` are built; retrieval, the answer layer, the eval runner and pgvector are still planned.
+Ten modules in `app/` are built; retrieval, the answer layer, the eval runner and pgvector are still planned.
 
 **Built**
 
@@ -73,12 +73,13 @@ Nine modules in `app/` are built; retrieval, the answer layer, the eval runner a
 | `app/chunking.py` | `chunk_text(text, size=800, overlap=100)`: windows snapped to whitespace, with offsets |
 | `app/documents.py` | HTML to text (headings as `#`, list items as ` -  `, table cells joined by `\|`), PDF via optional pypdf, plain text |
 | `app/sources.py` | Loads and validates `<corpus>/sources.yaml`; `corpus_raw_dir` gives `data/<corpus>/raw` |
-| `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present |
+| `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present; `--refresh` or a changed URL archives the old copy under `raw/history/` |
+| `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch <corpus>` and `python -m app ingest <corpus>` |
-| `tests/` | 57 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
-| `travel/` | `sources.yaml` (17 sources) and `golden.csv` (25 questions) |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]` and `ingest`, each followed by `<corpus>` |
+| `tests/` | 70 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 
 **Planned**
@@ -94,13 +95,13 @@ Nine modules in `app/` are built; retrieval, the answer layer, the eval runner a
 
 Added after critical reviews on 21 December 2026. Values marked "proposed" need the owner's go-ahead before they go into `DECISIONS.md`.
 
-1. **Evaluate against a fixed snapshot.** `fetch` already saves each raw page with its SHA-256 and retrieval date, and skips pages it has. Still missing: `--refresh` overwrites the old copy (keep dated copies instead), and the checksums are not committed (add a small manifest, so a results row can name the snapshot it used).
+1. **Evaluate against a fixed snapshot.** `fetch` keeps dated copies and `travel/snapshot.json` holds the committed checksums. Run `snapshot --check` before an eval, and record the snapshot name on every results row.
 2. **Report counts, intervals and paired comparisons.** Show "20/25" with a Wilson interval (about 61-91% for that example), never a bare percentage. Compare two runs question by question on the same questions: count those that got better and those that got worse, and apply an exact sign test. At least six changed questions, all in the same direction, are needed for p < 0.05. Otherwise record "no clear effect".
 3. **Score only verified rows.** Nothing goes in the README until the rows behind it are `verified=yes`. Rows marked `answerable=unclear` are resolved or left out.
 4. **Two splits.** Development (tune on it) and held-out (run once, at the end of Week 3). Set the refusal threshold by cross-validation within development; the set is too small for a separate calibration split. Draw the held-out rows with a recorded seed, stratified by question type, once the set reaches about 40 verified questions, and only from questions no run has used. The current 25 are development, so the later questions must supply the held-out rows and cover every type.
 5. **Define a retrieval hit by passage, not chunk id.** A hit is a retrieved chunk from an accepted source that overlaps the expected passage. Multi-passage questions list every passage needed, and a fact stated on several pages lists every accepted source. When chunk sizes differ, compare at a fixed context budget (total characters retrieved), not a fixed k, because five large chunks carry more text than five small ones.
 6. **Measure false refusals.** Report refusal precision and recall, and the share of answerable questions wrongly refused. A system that refuses everything must not score well.
-7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q19 and Q22), not only obvious live-data prompts.
+7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q16 and Q19), not only obvious live-data prompts.
 8. **Define live data narrowly (proposed).** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused. `AGENTS.md` and `DECISIONS.md` currently say "prices" without this distinction; update them together if the owner agrees.
 9. **Check the judge.** Keep the judge in a different model family from the generator, as the example config already does. Hand-check at least 30 judged answers (proposed), including ones the judge failed, and report agreement as a count with an interval.
 10. **Pin the embedding model for the Week 2 experiments.** Changing it is an experiment of its own and needs a full re-index.
@@ -108,26 +109,26 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 and 2 are built; the next task is the pre-flight below, then the retrieval baseline, then answers. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 and 2 are built; the pre-flight is done, so next is the retrieval baseline, then answers. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
-- **Done:** README, `.gitignore`, `DECISIONS.md`, PolyForm licence, `AGENTS.md` and `CLAUDE.md`, repo description, rename to RagAndNoBull. `travel/sources.yaml` lists 17 public sources. `travel/golden.csv` holds 25 drafted questions covering Spain, Portugal, EU rail rights and mixed UK and EU passport groups.
-- **Remaining, owner:** turn on secret scanning and push protection; check each of the 25 expected answers against its page; verify the 14 unconfirmed licences and drop sources that fail; confirm the English URL for the Your Europe rail page (the manifest URL ends in `index_ja.htm`); read the Wikivoyage pages (this agent’s network blocks that host).
+- **Done:** README, `.gitignore`, `DECISIONS.md`, PolyForm licence, `AGENTS.md` and `CLAUDE.md`, repo description, rename to RagAndNoBull. `travel/sources.yaml` lists 15 public sources. `travel/golden.csv` holds 25 drafted questions covering Spain, Portugal, EU rail rights and mixed UK and EU passport groups.
+- **Remaining, owner:** turn on secret scanning and push protection; check each of the 25 expected answers against its page; verify the 12 unconfirmed licences and drop sources that fail.
 - **Gate:** if verifying answers takes far longer than planned, or answers are guesses, switch corpus (see the decision gate below).
 
 ### Session 2: ingestion, chunking, storage (about 2 hours)
 
 - **Done:** provider interface with an offline embedder, chunking, document conversion, downloader, SQLite store with contract tests, ingestion pipeline and CLI. Commits `1ad509c` to `aa057ea`, pushed.
-- **Remaining, owner:** run `fetch` and `ingest` on a machine with network access and an embedding model, and report sources that fail conversion (script-rendered pages may yield “no text extracted”).
+- **Remaining:** run `ingest` with a real embedding model.
 
-### Pre-flight: real pages and fixes (about 1.5 hours), not started
+### Pre-flight: real pages and fixes, done 21 December 2026
 
-1. Run `fetch travel`, then `ingest travel --embedder hash`, and read the extracted text of each source. This is the biggest untested assumption and could still change the corpus, so it comes first. Record failures in `DECISIONS.md`.
-2. Fix `test_raw_dir_is_per_corpus` on Windows. Commit: “make raw dir test independent of path separator”.
-3. Separate document and query embedding. `nomic-embed-text` expects a different prefix for each, and `embed(texts)` cannot tell them apart. Keep the prefixes in configuration. Commit: “separate document and query embedding”.
-4. Replace the Japanese Your Europe rail URL with the English page. Commit: “use english rail rights page”.
-5. Keep dated copies on `--refresh` and commit a checksum manifest (rule 1). Commit: “keep dated snapshots and record checksums”.
+- **Sources:** all 15 download and convert. EUR-Lex and the European Parliament refused automated downloads and were dropped (see `DECISIONS.md`). The rail link now uses the English address; the old one served the same English text.
+- **Golden set:** Q13, Q14 and Q22 were marked unclear or unanswerable, but the pages answer them. Q23 was already out of date. All four are corrected and still `verified=no`. This is why rule 3 matters.
+- **Conversion:** headings, bullets and table cells stay with their text, source line breaks no longer split sentences, and wiki contents lists and edit links are dropped.
+- **Code:** separate document and query embedding with configurable prefixes, dated snapshots, `certifi` support, and a Windows-safe path test.
+- **Found, not fixed:** Wikivoyage is 67% of the chunks and may crowd out official pages. Its passport-validity advice for Portugal conflicts with GOV.UK, so Session 4 needs a rule that official sources win. Your Europe’s visa tool states each condition just above its answer, so a chunk boundary can separate them; check this in the chunking experiments.
 
 ### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), not started
 
@@ -140,6 +141,7 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 
 1. Answer function: numbered sources, cite as \[1\], \[2\], reply with an exact not-covered marker when the sources lack the answer; return citations with title, URL, retrieval date, licence and a short snippet. Commit: “add cited answers with retrieval dates”.
 2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
+   When sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
 3. CLI `ask` command and a minimal `/ask` endpoint. Commit: “add cli and /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
 5. Refusal eval, including false refusals (rule 6), over verified rows. Commit: “add refusal eval”.
@@ -195,29 +197,29 @@ Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock po
 
 ## Corpus and golden set
 
-The travel corpus has 17 listed sources and 25 drafted questions; none of the questions is verified, so no score computed from them is trustworthy yet.
+The travel corpus has 15 listed sources and 25 drafted questions; none of the questions is verified, so no score computed from them is trustworthy yet.
 
 **Sources** (`travel/sources.yaml`; documents are never committed, only URLs; the retrieval date is written by `fetch`)
 
 - FCDO travel advice (Open Government Licence v3.0): Spain entry, safety and warnings pages; Portugal entry and summary pages. Only `fcdo-spain-entry` has its licence confirmed from the page footer.
-- Wikivoyage Portugal and Spain (CC BY-SA 4.0, confirmed via the Wikivoyage copyleft page). Share-alike: keep attribution if text is ever quoted. Never read by an agent, because the host is blocked from the agent environment used so far.
+- Wikivoyage Portugal and Spain (CC BY-SA 4.0, confirmed via the Wikivoyage copyleft page). Share-alike: keep attribution if text is ever quoted. Community-written, so official sources take precedence on entry rules.
 - Renfe luggage and special luggage pages. No stated reuse terms, so treat as all rights reserved: URLs only.
-- EU rail passenger rights: Your Europe rail page (URL needs its English version), rail FAQ, EUR-Lex summary, European Parliament fact sheet. Likely CC BY 4.0, each page’s legal notice still to confirm.
+- EU rail passenger rights: Your Europe rail page and rail FAQ. Likely CC BY 4.0, each page’s legal notice still to confirm.
 - Mixed EU and UK passport groups: Your Europe pages for EU nationals and non-EU family members, a Commission EES exemption page dated 27 July 2026 (may be superseded; stale-risk), and GOV.UK EES guidance.
 
 **Golden set** (`travel/golden.csv`; columns `id, question, type, expected_source, expected_answer_notes, answerable, verified, held_out`)
 
 | Type | Now | Plan target (of about 50) |
 | --- | --- | --- |
-| Factual, list, table and logistics | 13 | about 25 |
-| Multi-passage | 3 | about 8 |
+| Factual, list, table and logistics | 14 | about 25 |
+| Multi-passage | 4 | about 8 |
 | Live-data (must refuse) | 3 | about 7 |
-| Stale-risk (must state the source date) | 1 | about 5 |
-| Ambiguous or adversarial | 5 | about 5 |
+| Stale-risk (must state the source date) | 2 | about 5 |
+| Ambiguous or adversarial | 2 | about 5 |
 
-- **Answerability:** 16 answerable, 6 not answerable (live-data questions, plus questions whose pages are silent), 3 unclear.
-- **Deliberate cases:** Q19 (Portugal cash declaration) and Q22 (ETIAS) are `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q13, Q14 and Q16 test the edge of what the official sources say about mixed UK and EU groups. Q10, Q24 and Q25 must be refused as live data.
-- **Known unknowns:** Q5’s weight and length wording needs checking on the Renfe page. Q23’s expected answer (the 1 December 2026 FCDO alert about Christmas markets and large gatherings) will go stale quickly.
+- **Answerability:** 19 answerable, 5 not answerable (live-data questions, plus questions whose pages are silent), 1 unclear (Q9).
+- **Deliberate cases:** Q19 (Portugal cash declaration) is `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q22 (ETIAS) is answered by the GOV.UK EES guidance, not the Portugal page. Q13 and Q14 test conditional answers for mixed UK and EU families, and Q16 is not covered. Q10, Q24 and Q25 must be refused as live data.
+- **Known unknowns:** Q5’s limit is ambiguous on the Renfe page itself (“the sum of the three does not exceed 25 kg or 290 cm”). Q23’s answer (the 18 December 2026 EES update) holds only for the current snapshot.
 - **Not yet done:** an `expected_snippet` column, the exact answering passage for each answerable question. The held-out column is empty: fill it from new, unused questions as rule 4 describes, and do not tune on them.
 - **Provenance warning:** the draft answers came from page summaries, not verbatim text, so each must be checked by hand against its page. A test (`tests/test_corpus_data.py`) checks that every cited source id exists.
 
@@ -228,17 +230,17 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the golden answers, starting with about 15 answerable ones; confirm the English Your Europe URL. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 8, or drop them.
-3. Owner, or agent when asked: run `fetch` and `ingest` live and report conversion failures. Wikivoyage was blocked in an earlier agent environment; recheck it there or paste the Get in and Get around sections.
+2. Owner: verify the golden answers, starting with about 15 answerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+3. Owner, or agent when asked: run `ingest` with a real embedding model (needs Ollama running).
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
-5. Agent, when asked: the pre-flight fixes (Windows test, query and document embedding, rail URL, dated snapshots).
+5. Agent, Session 4: the rule for conflicting sources.
 6. Agent, when asked: build Session 3 (retrieval baseline), then Session 4 (cited answers, refusals).
 7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
 
-- Real pages may convert badly (script-rendered Renfe pages, PDFs). Prefer HTML sources first and record failures in `DECISIONS.md`.
+- Pages may change layout and convert badly later. Read the extracted text after every `--refresh`, and record failures in `DECISIONS.md`.
 - Page summaries are not verbatim text, so unverified expected answers can quietly corrupt every metric.
 - Travel facts go stale. Every answer must carry the retrieval date, and the stale-risk questions test that.
 - Time: if sessions overrun, protect the golden set and baseline run first; cut pgvector first in Week 2.
@@ -248,10 +250,11 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 **Commands**
 
 ```bash
-pip install -e '.[test,pdf]'      # install with test and PDF extras
+pip install -e '.[test,pdf,certs]' # test, PDF and root-certificate extras
 ollama pull nomic-embed-text      # or any embedding model named in config.yaml
 cp config.example.yaml config.yaml
 python -m app fetch travel        # download sources; writes data/travel/raw (git-ignored)
+python -m app snapshot travel     # record checksums in travel/snapshot.json; --check compares
 python -m app ingest travel       # chunk, embed, store; logs provider and model
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
