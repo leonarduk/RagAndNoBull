@@ -1,0 +1,124 @@
+import pytest
+
+from app.providers import (
+    ConfigError,
+    FakeGenerator,
+    HashEmbedder,
+    OpenAIEmbedder,
+    OpenAIGenerator,
+    ProviderError,
+    check_role,
+    load_config,
+    parse_config,
+)
+
+CONFIG = {
+    "providers": {
+        "local": {"base_url": "http://localhost:11434/v1/", "api_key_env": "TEST_LOCAL_KEY", "api_key_fallback": "ollama"},
+        "hosted": {"base_url": "https://api.example.test", "api_key_env": "TEST_HOSTED_KEY"},
+    },
+    "roles": {
+        "embed": {"provider": "local", "model": "embed-model"},
+        "generate": {"provider": "local", "model": "gen-model"},
+        "judge": {"provider": "hosted", "model": "judge-model"},
+    },
+    "chunking": {"size": 500, "overlap": 50},
+}
+
+
+def test_parse_config_builds_roles_and_strips_trailing_slash():
+    config = parse_config(CONFIG)
+    assert config.role("judge").profile.name == "hosted"
+    assert config.role("embed").profile.base_url == "http://localhost:11434/v1"
+    assert (config.chunk_size, config.chunk_overlap) == (500, 50)
+
+
+def test_unknown_provider_or_role_is_a_config_error():
+    with pytest.raises(ConfigError, match="unknown provider"):
+        parse_config({"providers": {}, "roles": {"embed": {"provider": "nope", "model": "m"}}})
+    with pytest.raises(ConfigError, match="unknown role"):
+        parse_config({"providers": CONFIG["providers"], "roles": {"summarise": {"provider": "local", "model": "m"}}})
+
+
+def test_missing_config_file_explains_the_fix(tmp_path):
+    with pytest.raises(ConfigError, match="config.example.yaml"):
+        load_config(tmp_path / "config.yaml")
+
+
+def test_key_comes_from_environment_then_fallback(monkeypatch):
+    config = parse_config(CONFIG)
+    monkeypatch.delenv("TEST_LOCAL_KEY", raising=False)
+    assert config.providers["local"].api_key() == "ollama"
+    monkeypatch.setenv("TEST_LOCAL_KEY", "from-env")
+    assert config.providers["local"].api_key() == "from-env"
+
+
+def test_missing_key_without_fallback_names_the_variable(monkeypatch):
+    monkeypatch.delenv("TEST_HOSTED_KEY", raising=False)
+    config = parse_config(CONFIG)
+    with pytest.raises(ConfigError, match="TEST_HOSTED_KEY"):
+        check_role(config.role("judge"))
+
+
+def test_check_role_probe_reports_unreachable_server():
+    config = parse_config(CONFIG)
+
+    def down(url, headers, payload):
+        raise ProviderError("connection refused")
+
+    with pytest.raises(ProviderError, match="not reachable"):
+        check_role(config.role("embed"), probe=True, transport=down)
+    assert "provider=local model=embed-model" in check_role(config.role("embed"))
+
+
+def test_openai_embedder_batches_and_orders_by_index():
+    config = parse_config(CONFIG)
+    calls = []
+
+    def transport(url, headers, payload):
+        calls.append((url, headers["Authorization"], payload["input"]))
+        data = [{"index": i, "embedding": [float(len(t)), 1.0]} for i, t in enumerate(payload["input"])]
+        return {"data": list(reversed(data))}  # out of order on purpose
+
+    embedder = OpenAIEmbedder(config.role("embed"), transport, batch_size=2)
+    vectors = embedder.embed(["a", "bb", "ccc"])
+    assert vectors.shape == (3, 2)
+    assert vectors[:, 0].tolist() == [1.0, 2.0, 3.0]
+    assert [c[2] for c in calls] == [["a", "bb"], ["ccc"]]
+    assert calls[0][0] == "http://localhost:11434/v1/embeddings"
+    assert embedder.model_name == "embed-model"
+
+
+def test_openai_embedder_rejects_wrong_count():
+    config = parse_config(CONFIG)
+    embedder = OpenAIEmbedder(config.role("embed"), lambda u, h, p: {"data": []})
+    with pytest.raises(ProviderError, match="0 embeddings for 1 inputs"):
+        embedder.embed(["x"])
+
+
+def test_openai_generator_returns_text_and_rejects_bad_shape():
+    config = parse_config(CONFIG)
+    ok = OpenAIGenerator(config.role("generate"), lambda u, h, p: {"choices": [{"message": {"content": "hi"}}]})
+    assert ok.generate([{"role": "user", "content": "x"}]) == "hi"
+    bad = OpenAIGenerator(config.role("generate"), lambda u, h, p: {"nope": 1})
+    with pytest.raises(ProviderError, match="unexpected reply"):
+        bad.generate([])
+
+
+def test_hash_embedder_is_deterministic_normalised_and_prefers_shared_words():
+    embedder = HashEmbedder()
+    a, b, c = embedder.embed(["train luggage limit", "luggage limit on the train", "passport validity rules"])
+    assert embedder.embed(["train luggage limit"])[0].tolist() == a.tolist()
+    assert abs(float(a @ a) - 1.0) < 1e-5
+    assert float(a @ b) > float(a @ c)
+
+
+def test_hash_embedder_handles_empty_text():
+    vectors = HashEmbedder().embed([""])
+    assert vectors.shape == (1, 256) and not vectors.any()
+
+
+def test_fake_generator_scripts_replies_and_records_calls():
+    fake = FakeGenerator(["first", "second"])
+    assert [fake.generate([{"role": "user", "content": "q"}]) for _ in range(3)] == ["first", "second", "second"]
+    assert len(fake.calls) == 3

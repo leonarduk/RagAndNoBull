@@ -1,0 +1,264 @@
+"""Provider profiles, role assignment, OpenAI-compatible clients and offline test doubles.
+
+A profile is a server (base URL plus where its key comes from). A role (embed, generate,
+judge) is assigned a profile and a model name. Model names live in configuration, never here.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Protocol, Sequence
+
+import numpy as np
+import yaml
+
+ROLES = ("embed", "generate", "judge")
+
+# transport(url, headers, payload) -> parsed JSON response; injectable so tests stay offline.
+Transport = Callable[[str, dict, dict | None], dict]
+
+
+class ConfigError(Exception):
+    """The configuration is missing something or is inconsistent."""
+
+
+class ProviderError(Exception):
+    """A provider call failed or the server is not reachable."""
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    base_url: str
+    api_key_env: str | None = None
+    api_key_fallback: str | None = None  # a non-secret placeholder, for servers that ignore the key
+
+    def api_key(self) -> str:
+        if self.api_key_env:
+            value = os.environ.get(self.api_key_env)
+            if value:
+                return value
+        if self.api_key_fallback:
+            return self.api_key_fallback
+        raise ConfigError(
+            f"provider '{self.name}' needs an API key: set the environment variable "
+            f"{self.api_key_env or '(api_key_env is not configured)'}"
+        )
+
+
+@dataclass(frozen=True)
+class RoleAssignment:
+    role: str
+    profile: Profile
+    model: str
+
+    def describe(self) -> str:
+        """One line for logs and eval rows: which provider and model served this role."""
+        return f"role={self.role} provider={self.profile.name} model={self.model} base_url={self.profile.base_url}"
+
+
+@dataclass(frozen=True)
+class Config:
+    providers: dict[str, Profile]
+    roles: dict[str, RoleAssignment]
+    chunk_size: int = 800
+    chunk_overlap: int = 100
+    store_path: str = "data/index.sqlite"
+    raw: dict = field(default_factory=dict, compare=False)
+
+    def role(self, name: str) -> RoleAssignment:
+        if name not in self.roles:
+            raise ConfigError(f"no provider assigned to role '{name}'")
+        return self.roles[name]
+
+
+def parse_config(data: dict) -> Config:
+    providers: dict[str, Profile] = {}
+    for name, spec in (data.get("providers") or {}).items():
+        if not spec or not spec.get("base_url"):
+            raise ConfigError(f"provider '{name}' needs a base_url")
+        providers[name] = Profile(
+            name=name,
+            base_url=str(spec["base_url"]).rstrip("/"),
+            api_key_env=spec.get("api_key_env"),
+            api_key_fallback=spec.get("api_key_fallback"),
+        )
+    roles: dict[str, RoleAssignment] = {}
+    for role, spec in (data.get("roles") or {}).items():
+        if role not in ROLES:
+            raise ConfigError(f"unknown role '{role}' (expected one of {', '.join(ROLES)})")
+        provider = (spec or {}).get("provider")
+        model = (spec or {}).get("model")
+        if provider not in providers:
+            raise ConfigError(f"role '{role}' uses unknown provider '{provider}'")
+        if not model:
+            raise ConfigError(f"role '{role}' needs a model name")
+        roles[role] = RoleAssignment(role, providers[provider], str(model))
+    chunking = data.get("chunking") or {}
+    store = data.get("store") or {}
+    return Config(
+        providers=providers,
+        roles=roles,
+        chunk_size=int(chunking.get("size", 800)),
+        chunk_overlap=int(chunking.get("overlap", 100)),
+        store_path=str(store.get("path", "data/index.sqlite")),
+        raw=data,
+    )
+
+
+def load_config(path: str | Path = "config.yaml") -> Config:
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(f"{path} not found: copy config.example.yaml to {path} and edit it")
+    return parse_config(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+
+
+# ---------------------------------------------------------------- interfaces
+
+
+class Embedder(Protocol):
+    model_name: str
+
+    def embed(self, texts: Sequence[str]) -> np.ndarray:
+        """Return an (n, dim) float32 array, one row per text."""
+
+
+class Generator(Protocol):
+    model_name: str
+
+    def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
+        """Return the model's reply text for chat-style messages."""
+
+
+# ---------------------------------------------------------------- OpenAI-compatible client
+
+
+def _urllib_transport(url: str, headers: dict, payload: dict | None, timeout: float = 120) -> dict:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers=headers, method="GET" if payload is None else "POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")[:300]
+        raise ProviderError(f"{url} returned HTTP {exc.code}: {body}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ProviderError(f"cannot reach {url}: {exc}") from exc
+
+
+class _OpenAICompat:
+    def __init__(self, assignment: RoleAssignment, transport: Transport | None = None):
+        self.assignment = assignment
+        self.model_name = assignment.model
+        self._transport = transport or _urllib_transport
+
+    def _call(self, path: str, payload: dict | None) -> dict:
+        profile = self.assignment.profile
+        headers = {"Authorization": f"Bearer {profile.api_key()}", "Content-Type": "application/json"}
+        return self._transport(f"{profile.base_url}{path}", headers, payload)
+
+
+class OpenAIEmbedder(_OpenAICompat):
+    def __init__(self, assignment: RoleAssignment, transport: Transport | None = None, batch_size: int = 64):
+        super().__init__(assignment, transport)
+        self.batch_size = batch_size
+
+    def embed(self, texts: Sequence[str]) -> np.ndarray:
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = list(texts[start : start + self.batch_size])
+            reply = self._call("/embeddings", {"model": self.model_name, "input": batch})
+            items = sorted(reply.get("data") or [], key=lambda item: item.get("index", 0))
+            if len(items) != len(batch):
+                raise ProviderError(f"{self.assignment.describe()} returned {len(items)} embeddings for {len(batch)} inputs")
+            vectors.extend(item["embedding"] for item in items)
+        if not vectors:
+            return np.zeros((0, 0), dtype=np.float32)
+        return np.asarray(vectors, dtype=np.float32)
+
+
+class OpenAIGenerator(_OpenAICompat):
+    def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
+        reply = self._call(
+            "/chat/completions",
+            {"model": self.model_name, "messages": messages, "temperature": temperature},
+        )
+        try:
+            return reply["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+
+def check_role(assignment: RoleAssignment, probe: bool = False, transport: Transport | None = None) -> str:
+    """Start-up check. Confirms the key is available; with probe=True also that the server answers.
+
+    Returns the role description for logging. Raises ConfigError or ProviderError with a clear message.
+    """
+    assignment.profile.api_key()
+    if probe:
+        client = _OpenAICompat(assignment, transport)
+        try:
+            client._call("/models", None)
+        except ProviderError as exc:
+            raise ProviderError(f"{assignment.describe()}: server not reachable ({exc})") from exc
+    return assignment.describe()
+
+
+def build_embedder(config: Config, role: str = "embed", transport: Transport | None = None) -> Embedder:
+    return OpenAIEmbedder(config.role(role), transport)
+
+
+def build_generator(config: Config, role: str = "generate", transport: Transport | None = None) -> Generator:
+    return OpenAIGenerator(config.role(role), transport)
+
+
+# ---------------------------------------------------------------- offline test doubles
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+class HashEmbedder:
+    """Deterministic bag-of-words embedder for tests. Texts sharing words get similar vectors.
+
+    Not a real model: it only lets retrieval and store tests run with no model server.
+    """
+
+    def __init__(self, dim: int = 256):
+        self.dim = dim
+        self.model_name = f"hash-embedder-{dim}"
+
+    def embed(self, texts: Sequence[str]) -> np.ndarray:
+        out = np.zeros((len(texts), self.dim), dtype=np.float32)
+        for row, text in enumerate(texts):
+            for word in _WORD.findall(text.lower()):
+                digest = hashlib.blake2b(word.encode("utf-8"), digest_size=8).digest()
+                number = int.from_bytes(digest, "big")
+                out[row, number % self.dim] += 1.0 if (number >> 63) & 1 else -1.0
+            norm = np.linalg.norm(out[row])
+            if norm:
+                out[row] /= norm
+        return out
+
+
+class FakeGenerator:
+    """Returns scripted replies and records the messages it was given."""
+
+    def __init__(self, replies: Sequence[str] | Callable[[list[dict]], str] = ("ok",), model_name: str = "fake-model"):
+        self.model_name = model_name
+        self.calls: list[list[dict]] = []
+        self._replies = replies
+        self._index = 0
+
+    def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
+        self.calls.append(messages)
+        if callable(self._replies):
+            return self._replies(messages)
+        reply = self._replies[min(self._index, len(self._replies) - 1)]
+        self._index += 1
+        return reply
