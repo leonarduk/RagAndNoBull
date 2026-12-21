@@ -216,11 +216,14 @@ class OpenAIEmbedder(_OpenAICompat):
 
 
 class OpenAIGenerator(_OpenAICompat):
+    last_usage: dict | None = None  # token counts the server reported for the latest reply
+
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         payload = {"model": self.model_name, "messages": messages, "temperature": temperature}
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         reply = self._call("/chat/completions", payload)
+        self.last_usage = reply.get("usage")
         try:
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "

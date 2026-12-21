@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (134 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers and refusal layers are built; the refusal eval is not, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (141 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers, refusal layers and the refusal eval are built, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -35,6 +35,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
 | Cited answers and the `ask` command (Session 4) | Complete | `app/answer.py`, 12 tests; tried by hand on all 25 questions, not yet scored |
 | Refusal layers (Session 4) | Complete | `app/live_data.py`, `travel/settings.yaml` and the cut-off in `app/answer.py`; tried by hand, not yet scored |
+| Refusal eval (Session 4) | Complete | `evals/refusal.py`, 6 tests; no published score until the should-refuse questions are verified |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
@@ -67,7 +68,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Fourteen modules in `app/` are built, plus the retrieval eval in `evals/`; answer and refusal evals and pgvector are still planned.
+Fourteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
 
 **Built**
 
@@ -86,8 +87,10 @@ Fourteen modules in `app/` are built, plus the retrieval eval in `evals/`; answe
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
 | `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search` and `ask`, each followed by `<corpus>` (then the question for `search` and `ask`) |
+| `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
+| `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 134 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 141 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
@@ -95,7 +98,7 @@ Fourteen modules in `app/` are built, plus the retrieval eval in `evals/`; answe
 **Planned**
 
 - API endpoint `/ask` (Session 4).
-- In `evals/`: refusal and answer metrics, and the paired comparison of two runs (Session 4 onward).
+- In `evals/`: answer metrics, and the paired comparison of two runs (Session 4 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A `.github/` workflow running the eval subset and the quality gate (Week 3).
 
@@ -151,7 +154,7 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
    **Still to do:** when sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
 3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
-5. Refusal eval, including false refusals (rule 6), over verified rows. Commit: “add refusal eval”.
+5. **Done:** refusal eval, including false refusals (rule 6), over verified rows.
 
 Done when: a real question gets citations with dates, and a live-data question and an unrelated question each get a clean refusal.
 
@@ -267,6 +270,7 @@ python -m app ingest travel       # chunk, embed, store; logs provider and model
 python -m app search travel "Do I need a visa for Spain?"   # closest chunks; add --embedder hash for the dry-run index
 python -m app ask travel "Do I need a visa for Spain?"      # cited answer from the configured model
 python -m evals travel            # score retrieval on verified questions; add --include-unverified to debug
+python -m evals travel refusal    # ask every verified question and score the refusals
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
 ```

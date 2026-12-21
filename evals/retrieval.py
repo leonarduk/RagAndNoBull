@@ -5,26 +5,21 @@ Part of a passage is not a hit, because half a rule is not an answer.
 """
 from __future__ import annotations
 
-import hashlib
-import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
 from app.documents import read_document
 from app.fetch import read_meta
-from app.golden import Passage, load_golden, parse_passages
+from app.golden import Passage, parse_passages
 from app.providers import Embedder
 from app.rag import RetrievedChunk, retrieve
 from app.snapshot import check_manifest
 from app.sources import corpus_raw_dir
 from app.store import Store
+from evals.common import EvalError, check_index, file_hash, select_rows, wilson
 
 Span = tuple[str, int, int]  # source_id, start, end
-
-
-class EvalError(Exception):
-    """The eval cannot give a trustworthy result."""
 
 
 @dataclass(frozen=True)
@@ -70,14 +65,6 @@ def score_passage(alternatives: Sequence[Span], document: dict[str, str], chunks
     return PassageResult(best_rank, best_coverage)
 
 
-def wilson(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
-    """95% Wilson interval for a proportion."""
-    p, scale = successes / total, 1 + z * z / total
-    centre = (p + z * z / (2 * total)) / scale
-    margin = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / scale
-    return max(0.0, centre - margin), min(1.0, centre + margin)
-
-
 def evaluate(
     corpus_dir: str | Path,
     store: Store,
@@ -95,12 +82,8 @@ def evaluate(
     ks = sorted(set(ks))
     corpus_dir = Path(corpus_dir)
     manifest = check_manifest(corpus_dir, data_root)
-    _check_index(store, manifest)
-    answerable = [row for row in load_golden(corpus_dir) if row["answerable"] == "yes" and row["held_out"] in ("", "no")]
-    rows = [row for row in answerable if include_unverified or row["verified"] == "yes"]
-    if not rows:
-        raise EvalError(f"no verified answerable questions in {corpus_dir / 'golden.csv'} "
-                        f"({len(answerable)} unverified; --include-unverified runs them for debugging)")
+    check_index(store, manifest)
+    rows, skipped = select_rows(corpus_dir, {"yes"}, include_unverified)
 
     raw_dir = corpus_raw_dir(corpus_dir, data_root)
     documents = {s["id"]: read_document(raw_dir / read_meta(raw_dir, s["id"])["file"]).text for s in manifest["sources"]}
@@ -108,11 +91,11 @@ def evaluate(
     summary = {
         "corpus": corpus_dir.name,
         "snapshot": manifest["snapshot"],
-        "golden_sha256": hashlib.sha256((corpus_dir / "golden.csv").read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12],
+        "golden_sha256": file_hash(corpus_dir / "golden.csv"),
         "embedding_model": embedder.index_name,
         "chunks_in_index": store.count(),
         "publishable": all(result.verified for result in results),
-        "unverified_skipped": len(answerable) - len(rows),
+        "unverified_skipped": skipped,
         **summarise(results, ks),
     }
     return summary, results
@@ -157,11 +140,3 @@ def _locate(passage: Passage, documents: dict[str, str]) -> Span:
     if passage.source_id not in documents:
         raise EvalError(f"golden passage from unknown source {passage.source_id}")
     return (passage.source_id, *passage.span(documents[passage.source_id]))
-
-
-def _check_index(store: Store, manifest: dict) -> None:
-    indexed = {source.source_id: source.metadata.get("content_sha256") for source in store.list_sources()}
-    expected = {source["id"]: source["sha256"] for source in manifest["sources"]}
-    wrong = sorted(key for key in indexed.keys() | expected.keys() if indexed.get(key) != expected.get(key))
-    if wrong:
-        raise EvalError(f"the index does not match snapshot {manifest['snapshot']}: {', '.join(wrong)}. Run ingest again")

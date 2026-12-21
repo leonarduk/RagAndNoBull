@@ -171,3 +171,13 @@ def test_min_score_is_optional_and_must_be_a_number():
     for bad in ("0.65", True):
         with pytest.raises(ConfigError, match="min_score must be a number"):
             embed_role(min_score=bad)
+
+
+def test_the_generator_keeps_the_reported_token_counts():
+    config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x"}},
+                           "roles": {"generate": {"provider": "p", "model": "m"}}})
+    reply = {"choices": [{"message": {"content": "ok"}}], "usage": {"total_tokens": 12}}
+    generator = build_generator(config, transport=lambda url, headers, payload: reply)
+    assert generator.last_usage is None
+    generator.generate([{"role": "user", "content": "hi"}])
+    assert generator.last_usage == {"total_tokens": 12}
