@@ -1,4 +1,4 @@
-"""Command line: python -m app fetch <corpus> | snapshot <corpus> | ingest <corpus>."""
+"""Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus>."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from app.fetch import FetchError, Opener, fetch_source
+from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
 from app.providers import ConfigError, HashEmbedder, ProviderError, build_embedder, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
@@ -24,6 +25,9 @@ def _parser() -> argparse.ArgumentParser:
     snapshot.add_argument("corpus")
     snapshot.add_argument("--check", action="store_true", help="compare the downloads with the recorded snapshot instead")
     snapshot.add_argument("--data-root", default="data")
+    golden = sub.add_parser("golden", help="check golden-set passages against the downloads and write a review sheet")
+    golden.add_argument("corpus")
+    golden.add_argument("--data-root", default="data")
     ingest = sub.add_parser("ingest", help="chunk, embed and store the downloaded sources")
     ingest.add_argument("corpus")
     ingest.add_argument("--config", default="config.yaml")
@@ -43,10 +47,23 @@ def main(argv: list[str] | None = None, opener: Opener | None = None) -> int:
             manifest = (check_manifest if args.check else write_manifest)(corpus, args.data_root)
             print(f"snapshot {manifest['snapshot']}: {len(manifest['sources'])} sources {'match' if args.check else 'recorded'}")
             return 0
+        if args.command == "golden":
+            return _golden(corpus, args)
         return _ingest(corpus, args)
-    except (ConfigError, ProviderError, FetchError, SnapshotError) as exc:
+    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+
+def _golden(corpus: Path, args) -> int:
+    sheet, problems = review_sheet(corpus, args.data_root)
+    path = Path(args.data_root) / corpus.name / "golden-check.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(sheet, encoding="utf-8")
+    for problem in problems:
+        print(f"FAILED  {problem}", file=sys.stderr)
+    print(f"{len(problems)} problems; review sheet written to {path}")
+    return 1 if problems else 0
 
 
 def _fetch(corpus: Path, args, opener: Opener | None) -> int:
