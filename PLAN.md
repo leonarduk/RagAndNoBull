@@ -9,7 +9,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
 - **Repo:** `github.com/leonarduk/RagAndNoBull` (renamed from RagToNoBull on 21 Dec 2026), PolyForm Noncommercial 1.0.0. The local git remote still uses the old URL and works through GitHub’s redirect.
-- **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push until they say “push”.
+- **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push a branch, open a pull request or merge until they say so.
 - **Git state:** check `git log origin/main` and `git status`; this doc does not track commits.
 
 ## Status at a glance
@@ -45,10 +45,10 @@ Seven hard rules bind every change; the design decisions below are already made,
 1. The repo is public and its history is permanent. Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
 2. Public sources only. Each source is listed in its corpus’s `sources.yaml` with licence and retrieval date. Commit URLs and the download script, not documents, unless the licence allows redistribution.
 3. Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only. Real private data stays on local models.
-4. Do not push without the owner’s explicit instruction. Commit locally when asked, then wait.
+4. `main` only accepts pull requests (GitHub ruleset). Work on a branch, and do not push it, open a pull request or merge without the owner’s explicit instruction.
 5. Do not add a dependency, framework or feature outside the plan without asking. Hand-roll first; compare frameworks later.
 6. Never tune against the held-out golden questions. Run them once, at the end of Week 3.
-7. One change per commit with a descriptive message. No “wip” commits, no squashing. Update `DECISIONS.md` in the same commit as any changed decision.
+7. One change per commit with a descriptive message. No “wip” commits, no squashing: merge with a merge commit or a rebase. Update `DECISIONS.md` in the same commit as any changed decision.
 
 **Design decisions**
 
@@ -244,7 +244,7 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 - Page summaries are not verbatim text, so unverified expected answers can quietly corrupt every metric.
 - Travel facts go stale. Every answer must carry the retrieval date, and the stale-risk questions test that.
 - Time: if sessions overrun, protect the golden set and baseline run first; cut pgvector first in Week 2.
-- Committing something personal. Do not just delete the file: rotate any key at once and rewrite history before anything else is pushed.
+- Committing something personal. Do not just delete the file: rotate any key at once and rewrite history before anything else is pushed. The ruleset blocks force pushes, so the owner must disable it for that rewrite and turn it back on.
 - Example model names in `config.example.yaml` (`nomic-embed-text`, `qwen2.5:7b-instruct`, `deepseek-flash`) are placeholders and change often. Keep them in configuration.
 
 **Commands**
