@@ -5,7 +5,8 @@ import pytest
 from app.cli import main as app_main
 from app.rag import RetrievedChunk
 from evals.__main__ import main
-from evals.retrieval import PassageResult, QuestionResult, score_passage, summarise, wilson
+from evals import common
+from evals.retrieval import EvalError, PassageResult, QuestionResult, score_passage, summarise, wilson
 
 DOCS = {"a": "Bring a passport. It must be valid.", "b": "Bring a valid passport."}
 
@@ -43,6 +44,10 @@ def test_recall_complete_questions_and_mrr():
     assert (first["recall"], first["complete"]) == (pytest.approx(0.5 / 3), 0)
     assert (fifth["recall"], fifth["complete"]) == (pytest.approx(2 / 3), 2)
     assert fifth["mean_characters"] == 17
+
+
+def test_shared_names_can_still_be_imported_from_the_retrieval_eval():
+    assert EvalError is common.EvalError and wilson is common.wilson
 
 
 def test_wilson_interval():

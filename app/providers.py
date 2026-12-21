@@ -222,6 +222,7 @@ class OpenAIGenerator(_OpenAICompat):
         payload = {"model": self.model_name, "messages": messages, "temperature": temperature}
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
+        self.last_usage = None  # a failed call must not leave the previous reply's counts behind
         reply = self._call("/chat/completions", payload)
         self.last_usage = reply.get("usage")
         try:

@@ -181,3 +181,7 @@ def test_the_generator_keeps_the_reported_token_counts():
     assert generator.last_usage is None
     generator.generate([{"role": "user", "content": "hi"}])
     assert generator.last_usage == {"total_tokens": 12}
+    reply.clear()
+    with pytest.raises(ProviderError):
+        generator.generate([{"role": "user", "content": "hi"}])
+    assert generator.last_usage is None
