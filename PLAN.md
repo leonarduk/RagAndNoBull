@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, 15 verified by the owner; Q7, Q14, Q20 and Q21 are answerable but not verified; none held out yet |
+| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20 and Q21 are answerable but not verified; Q9 is unclear; none held out yet |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -34,10 +34,11 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
 | Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
 | Cited answers and the `ask` command (Session 4) | Complete | `app/answer.py`, 12 tests; tried by hand on all 25 questions, not yet scored |
-| Refusal layers (Session 4) | Complete | `app/live_data.py`, `travel/settings.yaml` and the cut-off in `app/answer.py`; tried by hand, not yet scored |
-| Refusal eval (Session 4) | Complete | `evals/refusal.py`, 6 tests; no published score until the should-refuse questions are verified |
+| Refusal layers (Session 4) | Complete | `app/live_data.py`, `travel/settings.yaml` and the cut-off in `app/answer.py`; scored in the refusal baseline |
+| Refusal eval (Session 4) | Complete | `evals/refusal.py`, 6 tests |
+| Refusal baseline, run 0 (Session 4) | Complete | `README.md`: refused 4/5 that it should, wrongly refused 0/15; misses Q16 |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
-| Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
+| Source-conflict rule and `/ask` endpoint (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -120,7 +121,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, so next is cited answers and refusals. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, and Session 4 still needs the source-conflict rule and the `/ask` endpoint. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -154,7 +155,7 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
    **Still to do:** when sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
 3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
-5. **Done:** refusal eval, including false refusals (rule 6), over verified rows.
+5. **Done:** refusal eval, including false refusals (rule 6), over verified rows. Run 0 is in the README: it answers Q16, which it should refuse, and wrongly refuses none of the 15 verified answerable questions. Q20 is wrongly refused in debug runs but is not verified, so it is not in that score.
 
 Done when: a real question gets citations with dates, and a live-data question and an unrelated question each get a clean refusal.
 
@@ -207,7 +208,7 @@ Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock po
 
 ## Corpus and golden set
 
-The travel corpus has 15 listed sources and 25 drafted questions; the owner has verified 15 of the 19 answerable ones, and only those are scored.
+The travel corpus has 15 listed sources and 25 drafted questions; the owner has verified 15 of the 19 answerable ones and all 5 that should be refused, and only those are scored.
 
 **Sources** (`travel/sources.yaml`; documents are never committed, only URLs; the retrieval date is written by `fetch`)
 
@@ -240,11 +241,11 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look), decide Q9, and check the five unanswerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look) and decide Q9. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
-6. Agent, when asked: build Session 4 (cited answers, refusals).
+6. Agent, when asked: finish Session 4 (source-conflict rule, `/ask` endpoint).
 7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 

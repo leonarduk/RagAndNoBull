@@ -2,7 +2,7 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** The first retrieval baseline is below; there are no answer or refusal results yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+**Status: work in progress.** The first retrieval and refusal baselines are below; there are no results for answer quality yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
 
 ## What it is meant to do
 
@@ -53,6 +53,24 @@ MRR@10: 0.666.
 - **Misses at 5:** Q2, Q12 and Q22. All three need more than one passage.
 
 To repeat it, set up `config.yaml` and Ollama, then run `python -m app fetch travel`, `python -m app ingest travel` and `python -m evals travel`. The live pages change, so a new download may not match the snapshot; the eval stops if it doesn't.
+
+### Run 0: refusal baseline (21 December 2026)
+
+Whether the system refuses questions it should, and answers the ones it can. This does not check whether the answers are right.
+
+| Measure | Result | 95% interval |
+| --- | --- | --- |
+| Refused, of those that should be | 4/5 | 38-96% |
+| Correct refusals, of all refusals | 4/4 | 51-100% |
+| Wrongly refused, of those with an answer | 0/15 | 0-20% |
+
+- **Setup:** 20 verified questions; `qwen3.5:9b` with thinking off and `nomic-embed-text`, both through Ollama; 10 chunks per question, relevance cut-off 0.65; snapshot `e02cfff641c9`, golden set `e2a6e04386e8`.
+- **The miss:** Q16, whether a mixed UK and EU group can all use the EU passport lane. The sources do not say, but the model answered.
+- **Probably flattering:** the live-data word list and the cut-off were set with these questions in view, so expect worse on new ones. Held-out questions come later.
+- **Left out:** four answerable questions are not verified yet. In a debug run, one of them (Q20) was wrongly refused.
+- **Small sample:** only five questions should be refused, and three of those are caught by the live-data word check, not by the model.
+
+To repeat it, follow the steps above, then run `python -m evals travel refusal`.
 
 ## Licence
 
