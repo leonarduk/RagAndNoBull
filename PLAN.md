@@ -10,17 +10,17 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
 - **Repo:** `github.com/leonarduk/RagAndNoBull` (renamed from RagToNoBull on 21 Dec 2026), PolyForm Noncommercial 1.0.0. The local git remote still uses the old URL and works through GitHub’s redirect.
 - **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push until they say “push”.
-- **Git state (21 December 2026):** remote `main` is at `3672239`. Six Session 2 commits (`1ad509c` to `aa057ea`) exist only locally.
+- **Git state (21 December 2026):** remote `main` is at `be72ad5`, which includes the six Session 2 commits (`1ad509c` to `aa057ea`) and this doc's first version. Check `git log origin/main` before trusting this line.
 
 ## Status at a glance
 
-Sessions 1 and 2 are built and tested offline (57 tests pass); everything from retrieval onward is not started, and four items need the owner’s own checking against real pages.
+Sessions 1 and 2 are built and tested offline (57 tests: all were reported passing where they were written; on Windows 56 pass and `test_raw_dir_is_per_corpus` fails because it expects forward slashes). Everything from retrieval onward is not started, and four items need the owner’s own checking against real pages.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Repo setup: README, `.gitignore`, `DECISIONS.md`, licence, `AGENTS.md` and `CLAUDE.md`, description, rename | Complete | Pushed; remote `main` at `3672239` |
+| Repo setup: README, `.gitignore`, `DECISIONS.md`, licence, `AGENTS.md` and `CLAUDE.md`, description, rename | Complete | Pushed |
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 17 sources, 3 licences verified, 14 unverified |
@@ -30,8 +30,9 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Document conversion, manifest loader, downloader | Needs owner check | Offline tests pass; never run on real pages |
 | SQLite store and contract tests | Complete | `app/store.py`, 12 contract tests |
 | Ingestion pipeline and `fetch` and `ingest` commands | Needs owner check | Dry run with stub pages and the hash embedder only |
-| Retrieval, cited answers, refusal layers (Session 3) | Not started |  |
-| Golden-set labelling, eval script, baseline run (Session 4) | Not started |  |
+| Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Not started |  |
+| Verified passages, retrieval, retrieval eval and baseline (Session 3) | Not started |  |
+| Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -82,16 +83,32 @@ Nine modules in `app/` are built; retrieval, the answer layer, the eval runner a
 
 **Planned**
 
-- `app/rag.py` or similar: retrieval, prompt, cited answers, refusal layers (Session 3).
-- API endpoint `/ask` and the CLI `ask` command (Session 3).
-- `evals/`: runner, metrics, results output, git-ignored (Session 4 onward).
+- `app/rag.py` or similar: retrieval, prompt, cited answers, refusal layers (retrieval in Session 3, the rest in Session 4).
+- API endpoint `/ask` and the CLI `ask` command (Session 4).
+- `evals/`: runner, metrics, results output, git-ignored (Session 3 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
-- A configurable live-data word list in `travel/` settings (Session 3).
+- A configurable live-data word list in `travel/` settings (Session 4).
 - `.github/` workflow running the eval subset and the quality gate (Week 3).
+
+## Eval design rules
+
+Added after critical reviews on 21 December 2026. Values marked "proposed" need the owner's go-ahead before they go into `DECISIONS.md`.
+
+1. **Evaluate against a fixed snapshot.** `fetch` already saves each raw page with its SHA-256 and retrieval date, and skips pages it has. Still missing: `--refresh` overwrites the old copy (keep dated copies instead), and the checksums are not committed (add a small manifest, so a results row can name the snapshot it used).
+2. **Report counts, intervals and paired comparisons.** Show "20/25" with a Wilson interval (about 61-91% for that example), never a bare percentage. Compare two runs question by question on the same questions: count those that got better and those that got worse, and apply an exact sign test. At least six changed questions, all in the same direction, are needed for p < 0.05. Otherwise record "no clear effect".
+3. **Score only verified rows.** Nothing goes in the README until the rows behind it are `verified=yes`. Rows marked `answerable=unclear` are resolved or left out.
+4. **Two splits.** Development (tune on it) and held-out (run once, at the end of Week 3). Set the refusal threshold by cross-validation within development; the set is too small for a separate calibration split. Draw the held-out rows with a recorded seed, stratified by question type, once the set reaches about 40 verified questions, and only from questions no run has used. The current 25 are development, so the later questions must supply the held-out rows and cover every type.
+5. **Define a retrieval hit by passage, not chunk id.** A hit is a retrieved chunk from an accepted source that overlaps the expected passage. Multi-passage questions list every passage needed, and a fact stated on several pages lists every accepted source. When chunk sizes differ, compare at a fixed context budget (total characters retrieved), not a fixed k, because five large chunks carry more text than five small ones.
+6. **Measure false refusals.** Report refusal precision and recall, and the share of answerable questions wrongly refused. A system that refuses everything must not score well.
+7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q19 and Q22), not only obvious live-data prompts.
+8. **Define live data narrowly (proposed).** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused. `AGENTS.md` and `DECISIONS.md` currently say "prices" without this distinction; update them together if the owner agrees.
+9. **Check the judge.** Keep the judge in a different model family from the generator, as the example config already does. Hand-check at least 30 judged answers (proposed), including ones the judge failed, and report agreement as a count with an interval.
+10. **Pin the embedding model for the Week 2 experiments.** Changing it is an experiment of its own and needs a full re-index.
+11. **Log tokens and latency from the first run that calls a model,** with a price table in configuration.
 
 ## Week 1: pipeline and first baseline
 
-Week 1 is four sessions of about 7 hours in total, planned for early January 2027; Sessions 1 and 2 are built, so the next agent task is Session 3. Done when: a question returns passages and a cited answer with source dates, and a baseline score is recorded in the README results table.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 and 2 are built; the next task is the pre-flight below, then the retrieval baseline, then answers. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -101,27 +118,33 @@ Week 1 is four sessions of about 7 hours in total, planned for early January 202
 
 ### Session 2: ingestion, chunking, storage (about 2 hours)
 
-- **Done:** provider interface with an offline embedder, chunking, document conversion, downloader, SQLite store with contract tests, ingestion pipeline and CLI. Commits `1ad509c` to `aa057ea`, local only.
+- **Done:** provider interface with an offline embedder, chunking, document conversion, downloader, SQLite store with contract tests, ingestion pipeline and CLI. Commits `1ad509c` to `aa057ea`, pushed.
 - **Remaining, owner:** run `fetch` and `ingest` on a machine with network access and an embedding model, and report sources that fail conversion (script-rendered pages may yield “no text extracted”).
-- **Remaining, agent:** confirm in current DeepSeek docs whether it offers an embeddings endpoint; if not, embeddings stay on Ollama. Not yet checked.
 
-### Session 3: retrieval and cited answers (about 2 hours), not started
+### Pre-flight: real pages and fixes (about 1.5 hours), not started
 
-1. Top-k retrieval returning scores and source metadata. Commit: “add top-k retrieval”.
-2. Answer function: numbered sources, cite as \[1\], \[2\], reply with an exact not-covered marker when the sources lack the answer; return citations with title, URL, retrieval date, licence and a short snippet. Commit: “add cited answers with retrieval dates”.
-3. Refusal layers, simplest first: a relevance score threshold (no relevant chunks means no model call), the model’s not-covered marker, and a live-data check driven by the corpus’s configurable word list. Commit: “add refusal layers: score threshold, not-covered marker, live-data guard”.
-4. CLI `ask` command and a minimal `/ask` endpoint. Commit: “add cli and /ask endpoint”.
-5. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live-data, and when the model says not covered.
+1. Run `fetch travel`, then `ingest travel --embedder hash`, and read the extracted text of each source. This is the biggest untested assumption and could still change the corpus, so it comes first. Record failures in `DECISIONS.md`.
+2. Fix `test_raw_dir_is_per_corpus` on Windows. Commit: “make raw dir test independent of path separator”.
+3. Separate document and query embedding. `nomic-embed-text` expects a different prefix for each, and `embed(texts)` cannot tell them apart. Keep the prefixes in configuration. Commit: “separate document and query embedding”.
+4. Replace the Japanese Your Europe rail URL with the English page. Commit: “use english rail rights page”.
+5. Keep dated copies on `--refresh` and commit a checksum manifest (rule 1). Commit: “keep dated snapshots and record checksums”.
+
+### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), not started
+
+1. Owner: verify about 15 answerable questions against the snapshot. Add an `expected_snippet` column holding the exact passage or passages. Commit: “add golden set v0 with labelled passages”.
+2. Top-k retrieval returning scores and source metadata. Commit: “add top-k retrieval”.
+3. Eval script: recall@k and MRR, using the hit definition in rule 5. Commit: “add retrieval eval: recall@k and mrr”.
+4. Run the retrieval-only baseline with one command and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
+
+### Session 4: cited answers and refusals (about 2.5-3 hours), not started
+
+1. Answer function: numbered sources, cite as \[1\], \[2\], reply with an exact not-covered marker when the sources lack the answer; return citations with title, URL, retrieval date, licence and a short snippet. Commit: “add cited answers with retrieval dates”.
+2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
+3. CLI `ask` command and a minimal `/ask` endpoint. Commit: “add cli and /ask endpoint”.
+4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
+5. Refusal eval, including false refusals (rule 6), over verified rows. Commit: “add refusal eval”.
 
 Done when: a real question gets citations with dates, and a live-data question and an unrelated question each get a clean refusal.
-
-### Session 4: golden set and baseline run (about 1.5-2 hours), not started
-
-1. Add an `expected_snippet` column: the exact answering passage for every answerable question, checked by hand. Commit: “add golden set v0 with labelled passages”.
-2. Reach at least 25 questions with 10-15 marked held out in a separate column. Do not look at their results until the end of Week 3.
-3. Eval script: recall@k and MRR for retrieval. Commit: “add retrieval eval: recall@k and mrr”.
-4. Refusal correctness for unanswerable and live-data questions. Commit: “add refusal eval”.
-5. Run the baseline, one command, and record run 0 in the README results table even if poor. Commit: “record baseline results (run 0)”.
 
 ### End of Week 1
 
@@ -133,18 +156,20 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and are all not started; Week 2 measu
 
 ### Week 2: evals and experiments (about 7 hours)
 
-- Finish the golden set at 40-60 questions, each with its source passage. Keep 10-15 held out.
-- Retrieval metrics: recall@k and MRR. Answer metrics: faithfulness (every claim supported by retrieved text), answer relevance, citation correctness.
-- LLM-as-judge for some answer metrics. Hand-check about 15 answers and record how often the owner agrees with the judge.
+- Finish the golden set at 40-60 verified questions, each with its source passage. At about 40, draw 10-15 held-out rows from the new, unused questions (rule 4), before running any experiment. The current 25 plus 10-15 held-out means at least 15 new questions of mixed types.
+- Retrieval metrics: recall@k and MRR. Answer metrics: faithfulness (every claim supported by retrieved text), answer relevance, citation correctness. All reported with intervals (rule 2).
+- LLM-as-judge for some answer metrics, hand-checked as in rule 9.
 - Track latency and cost per query next to quality.
-- Add the pgvector store (Docker) as a second `Store` implementation. Run the same contract tests and evals on both and record the quality and latency comparison. Cut this first if time runs short.
-- Swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design.
-- Experiments, one change at a time, each its own commit and results-table row: (1) chunk size and overlap, at least three settings; (2) hybrid keyword plus vector retrieval; (3) a reranker; (4) top-k and context size; (5) prompt wording for refusals and for stating the source date.
-- Outcome: a results table with at least five experiments and a clear view of which change helped most.
+- Add the pgvector store (Docker) as a second `Store` implementation. Run the same contract tests and evals on both. At a few thousand chunks with exact search, both should return the same results, so expect the comparison to show latency only; the value is the contract-test discipline, not a quality finding. Cut this first if time runs short.
+- Swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design. Cut this second.
+- Cut order if time runs short: pgvector, then the swap test, then the reranker. Protect the verified golden set, the baseline and the intervals first.
+- Hybrid keyword retrieval and a reranker may need a dependency or a hand-rolled BM25. Ask before adding one (hard rule 5); record the choice in `DECISIONS.md`.
+- Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country.
+- Outcome: a results table with the experiments completed (aim for five), saying which had a clear effect and which did not.
 
 ### Week 3: CI, hardening, write-up (about 6 hours)
 
-- Eval run in CI: a fast subset on every pull request, the full set nightly or on demand. Fail the build if retrieval or faithfulness drops below a threshold set from the baseline.
+- Eval run in CI: gate on retrieval only. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
 - Failure handling: empty retrieval, malformed documents, model errors, timeouts.
 - Structured request logging: question, retrieved chunk IDs, answer, latency, cost. Weeks 7-9 build on it.
 - Run the held-out questions once and record the result honestly.
@@ -161,6 +186,9 @@ Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock po
 - Tuning to the golden set, or reading held-out results early.
 - Trusting LLM-as-judge scores without spot checks.
 - Changing several things in one experiment.
+- Calling a difference real without a paired comparison (rule 2).
+- Reporting refusal scores on the same questions used to set the threshold; use the cross-validated score.
+- Evaluating against live pages instead of a snapshot.
 - Building a polished UI, or over-building the framework.
 - Using review sites, forums, blogs or copyrighted guidebook text as sources.
 - Letting the system answer live price or availability questions from stale documents.
@@ -190,7 +218,7 @@ The travel corpus has 17 listed sources and 25 drafted questions; none of the qu
 - **Answerability:** 16 answerable, 6 not answerable (live-data questions, plus questions whose pages are silent), 3 unclear.
 - **Deliberate cases:** Q19 (Portugal cash declaration) and Q22 (ETIAS) are `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q13, Q14 and Q16 test the edge of what the official sources say about mixed UK and EU groups. Q10, Q24 and Q25 must be refused as live data.
 - **Known unknowns:** Q5’s weight and length wording needs checking on the Renfe page. Q23’s expected answer (the 1 December 2026 FCDO alert about Christmas markets and large gatherings) will go stale quickly.
-- **Not yet done:** an `expected_snippet` column, the exact answering passage for each answerable question. The held-out column is empty: mark 10-15 only after answers are verified, and do not tune on them.
+- **Not yet done:** an `expected_snippet` column, the exact answering passage for each answerable question. The held-out column is empty: fill it from new, unused questions as rule 4 describes, and do not tune on them.
 - **Provenance warning:** the draft answers came from page summaries, not verbatim text, so each must be checked by hand against its page. A test (`tests/test_corpus_data.py`) checks that every cited source id exists.
 
 ## Open items, risks and commands
@@ -200,12 +228,12 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the 25 golden answers and the 14 unverified licences against the pages; confirm the English Your Europe URL.
-3. Owner: run `fetch` and `ingest` live and report conversion failures; allow `en.wikivoyage.org` for the agent, or paste the Get in and Get around sections.
-4. Owner: say “push” when ready to publish the six local commits.
-5. Agent: check whether DeepSeek offers an embeddings endpoint before relying on it for the embed role.
-6. Agent, when asked: build Session 3 (retrieval, cited answers, refusals).
-7. Agent, when asked: add about 15 more questions (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
+2. Owner: verify the golden answers, starting with about 15 answerable ones; confirm the English Your Europe URL. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 8, or drop them.
+3. Owner, or agent when asked: run `fetch` and `ingest` live and report conversion failures. Wikivoyage was blocked in an earlier agent environment; recheck it there or paste the Get in and Get around sections.
+4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
+5. Agent, when asked: the pre-flight fixes (Windows test, query and document embedding, rail URL, dated snapshots).
+6. Agent, when asked: build Session 3 (retrieval baseline), then Session 4 (cited answers, refusals).
+7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
