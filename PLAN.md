@@ -4,7 +4,7 @@ Status as of 21 December 2026.
 
 ## Purpose and precedence
 
-This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo: Session 2 of 4 in Week 1 is built, and nothing from Session 3 onward exists yet.
+This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo. In Week 1, Sessions 1 and 2 and the pre-flight are built, and Session 3 is in progress.
 
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (82 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval onward is not started, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (89 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval is built; the retrieval eval, answers and refusals are not, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -29,9 +29,10 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
 | SQLite store and contract tests | Complete | `app/store.py`, 12 contract tests |
-| Ingestion pipeline and `fetch`, `snapshot` and `ingest` commands | Complete with the hash embedder | Not yet run with a real embedding model |
+| Ingestion pipeline and `fetch`, `snapshot` and `ingest` commands | Complete | Run on all 15 sources with `nomic-embed-text` through Ollama |
 | Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Complete | Snapshot `e02cfff641c9`, 442 chunks at 800/100 |
-| Verified passages, retrieval, retrieval eval and baseline (Session 3) | Not started |  |
+| Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
+| Verified passages, retrieval eval and baseline (Session 3) | Not started | Passages drafted, not verified |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
@@ -63,7 +64,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Ten modules in `app/` are built; retrieval, the answer layer, the eval runner and pgvector are still planned.
+Twelve modules in `app/` are built; the answer layer, the eval runner and pgvector are still planned.
 
 **Built**
 
@@ -76,17 +77,18 @@ Ten modules in `app/` are built; retrieval, the answer layer, the eval runner an
 | `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present; `--refresh` or a changed URL archives the old copy under `raw/history/` |
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
+| `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden` and `ingest`, each followed by `<corpus>` |
-| `tests/` | 82 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest` and `search`, each followed by `<corpus>` (then the question for `search`) |
+| `tests/` | 89 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
 
-- `app/rag.py` or similar: retrieval, prompt, cited answers, refusal layers (retrieval in Session 3, the rest in Session 4).
+- In `app/rag.py` or beside it: prompt, cited answers, refusal layers (Session 4).
 - API endpoint `/ask` and the CLI `ask` command (Session 4).
 - `evals/`: runner, metrics, results output, git-ignored (Session 3 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
@@ -122,7 +124,6 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 ### Session 2: ingestion, chunking, storage (about 2 hours)
 
 - **Done:** provider interface with an offline embedder, chunking, document conversion, downloader, SQLite store with contract tests, ingestion pipeline and CLI. Commits `1ad509c` to `aa057ea`, pushed.
-- **Remaining:** run `ingest` with a real embedding model.
 
 ### Pre-flight: real pages and fixes, done 21 December 2026
 
@@ -132,17 +133,17 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 - **Code:** separate document and query embedding with configurable prefixes, dated snapshots, `certifi` support, and a Windows-safe path test.
 - **Found, not fixed:** Wikivoyage is 67% of the chunks and may crowd out official pages. Its passport-validity advice for Portugal conflicts with GOV.UK, so Session 4 needs a rule that official sources win. Your Europe’s visa tool states each condition just above its answer, so a chunk boundary can separate them; check this in the chunking experiments.
 
-### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), not started
+### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), in progress
 
 1. Owner: verify about 15 answerable questions. The `expected_snippet` passages are drafted; run `python -m app golden travel`, check each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
-2. Top-k retrieval returning scores and source metadata. Commit: “add top-k retrieval”.
-3. Eval script: recall@k and MRR, using the hit definition in rule 5. Commit: “add retrieval eval: recall@k and mrr”.
+2. **Done:** top-k retrieval returning scores and source metadata.
+3. Eval script: recall@k and MRR, using the hit definition in rule 5. First decide how much of a passage a chunk must cover: a chunk boundary splits the Portugal passport rule (Q17), so counting any overlap would score half an answer as a full hit. Commit: “add retrieval eval: recall@k and mrr”.
 4. Run the retrieval-only baseline with one command and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
 
 ### Session 4: cited answers and refusals (about 2.5-3 hours), not started
 
 1. Answer function: numbered sources, cite as \[1\], \[2\], reply with an exact not-covered marker when the sources lack the answer; return citations with title, URL, retrieval date, licence and a short snippet. Commit: “add cited answers with retrieval dates”.
-2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
+2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Do not rely on the score threshold: in a debug run with `nomic-embed-text`, some unanswerable questions had higher top scores than some answerable ones, so no single cut-off separated them. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
    When sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
 3. CLI `ask` command and a minimal `/ask` endpoint. Commit: “add cli and /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
@@ -233,7 +234,7 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: verify the golden answers, starting with about 15 answerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
-3. Owner, or agent when asked: run `ingest` with a real embedding model (needs Ollama running).
+3. Agent, Session 3: decide how much of a passage counts as a hit, then build the retrieval eval.
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
 6. Agent, when asked: build Session 3 (retrieval baseline), then Session 4 (cited answers, refusals).
@@ -259,6 +260,7 @@ python -m app fetch travel        # download sources; writes data/travel/raw (gi
 python -m app snapshot travel     # record checksums in travel/snapshot.json; --check compares
 python -m app golden travel       # check golden passages; writes data/travel/golden-check.md
 python -m app ingest travel       # chunk, embed, store; logs provider and model
+python -m app search travel "Do I need a visa for Spain?"   # closest chunks; add --embedder hash for the dry-run index
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
 ```
