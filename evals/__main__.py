@@ -134,7 +134,7 @@ def _refusal_details(result: refusal.RefusalResult) -> dict:
         "expected": result.expected,
         "outcome": result.outcome,
         "correct": result.correct,
-        "best_score": round(result.answer.chunks[0].score, 4) if result.answer.chunks else None,
+        "best_score": round(max(c.score for c in result.answer.chunks), 4) if result.answer.chunks else None,
         "seconds": round(result.seconds, 2),
         "tokens": result.tokens,
         "answer": result.answer.text,

@@ -8,7 +8,7 @@ import pytest
 from app.cli import main
 from app.fetch import FetchError, _ssl_context, fetch_source, read_meta
 from app.snapshot import SnapshotError, check_manifest, write_manifest
-from app.sources import SourceEntry, SourceError, corpus_raw_dir, load_sources
+from app.sources import SourceEntry, SourceError, community_ids, corpus_raw_dir, load_sources
 
 ENTRY = SourceEntry(id="demo", title="Demo", url="https://example.test/page", licence="OGL v3.0")
 
@@ -120,3 +120,9 @@ def test_load_sources_rejects_bad_manifests(tmp_path, text, message):
 def test_raw_dir_is_per_corpus():
     assert corpus_raw_dir("travel") == Path("data/travel/raw")
     assert corpus_raw_dir("some/where/finance", "cache") == Path("cache/finance/raw")
+
+
+def test_community_sources_are_listed_by_id(tmp_path):
+    write(tmp_path, "sources:\n  - {id: a, title: A, url: 'https://a.test', licence: L}\n"
+                    "  - {id: b, title: B, url: 'https://b.test', licence: L, community: true}\n")
+    assert community_ids(tmp_path) == {"b"}
