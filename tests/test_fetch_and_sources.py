@@ -1,5 +1,5 @@
 import datetime as dt
-import json
+from pathlib import Path
 
 import pytest
 
@@ -72,5 +72,5 @@ def test_load_sources_rejects_bad_manifests(tmp_path, text, message):
 
 
 def test_raw_dir_is_per_corpus():
-    assert str(corpus_raw_dir("travel")) == "data/travel/raw"
-    assert str(corpus_raw_dir("some/where/finance", "cache")) == "cache/finance/raw"
+    assert corpus_raw_dir("travel") == Path("data/travel/raw")
+    assert corpus_raw_dir("some/where/finance", "cache") == Path("cache/finance/raw")
