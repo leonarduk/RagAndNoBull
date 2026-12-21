@@ -1,0 +1,58 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. This is the single source of truth; `CLAUDE.md` imports it. Read `README.md` for the project goal and `DECISIONS.md` for the choices already made and why.
+
+## What this is
+
+RagToNoBull is a RAG service that cites its sources, refuses what they can't support, and measures its own accuracy. It is a public portfolio repo, so the commit history is read by reviewers. The evals are the point of the project, not the pipeline.
+
+Status: early. Today the repo holds the README, licence, decisions log and `.gitignore`. The layout and commands below are the plan, not what exists. Check the tree before assuming a file is there.
+
+## Hard rules
+
+- **The repo is public and its history is permanent.** Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
+- **Public sources only.** Every source is listed in `sources.yaml` with its licence and retrieval date. Commit URLs and a download script, not documents, unless the licence allows redistribution.
+- **Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only.** Real private data stays on local models.
+- **Do not push without an explicit instruction from the owner.** Commit locally when asked, then wait.
+- **Do not add a dependency, framework or feature outside the plan** without asking. Hand-roll first; compare frameworks later.
+- **Never tune against the held-out golden questions** (marked in the golden set). They are run once, at the end of Week 3.
+
+## Design decisions to respect
+
+Full list and reasons are in `DECISIONS.md`. In short:
+
+- Embeddings and generation sit behind a provider interface. Providers are named profiles (base URL, model, key from the environment) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers Ollama, LM Studio and DeepSeek. Model names live in configuration, not code.
+- The vector store sits behind a small interface: add chunks, top-k search with optional filters, list sources, delete a source. SQLite with numpy exact cosine search comes first; pgvector is added in Week 2. Both must pass the same contract tests.
+- The corpus is configuration. The pipeline has no travel-specific logic. The live-data guard's word list is configurable.
+- Every answer cites its sources with the retrieval date. Questions the sources can't support get a refusal, and live-data questions (prices, availability, a specific day's timetable) are never answered from documents.
+- Store the embedding model name with the index. Changing it means re-indexing.
+- Log the provider and model on every eval run and results row.
+
+## Planned layout
+
+```
+app/            config, providers, chunking, store, ingest, rag, API, CLI
+evals/          eval runner, golden sets (one file per corpus), output (git-ignored)
+tests/          offline unit tests, plus database tests marked as needing a service
+sources.yaml    corpus sources with licence and retrieval date
+DECISIONS.md    decisions log: add a row when a choice is made
+```
+
+## Working conventions
+
+- Language: Python. Keep the pipeline small and clear.
+- Unit tests must run offline with no model server and no database. Use the hash-based test embedder and a fake model. Mark tests that need Postgres or a model server.
+- One change per commit, with a descriptive message ("add chunking baseline", "add retrieval metrics"). No "wip" commits and no squashing the history into one commit.
+- Change one thing at a time in experiments, and record each result in the results table in the README, with the commit that produced it.
+- When a decision changes, update `DECISIONS.md` in the same commit.
+- Write the golden set before tuning anything. Check every expected answer against its source by hand.
+
+## Before every commit or push
+
+1. Run the tests (once they exist).
+2. Check the diff for secrets and personal data.
+3. Confirm `DECISIONS.md` and the README still match the code.
+
+## Licence
+
+PolyForm Noncommercial 1.0.0 (see `LICENSE`). Do not change the licence or add code copied from other projects without checking that the licences are compatible.
