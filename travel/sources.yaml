@@ -67,7 +67,7 @@ sources:
     licence_verified: true
     checked_on: 2026-12-21
     commit_text: false
-    notes: Share-alike. Keep attribution if any text is ever quoted in the repo. The page content itself could not be read during the draft; read it before relying on it.
+    notes: Share-alike. Keep attribution if any text is ever quoted in the repo. Community-written, so on entry rules the official sources take precedence (its passport-validity advice conflicts with fcdo-portugal-entry).
 
   - id: wikivoyage-spain
     title: Wikivoyage, Spain
@@ -78,7 +78,7 @@ sources:
     licence_verified: true
     checked_on: 2026-12-21
     commit_text: false
-    notes: URL not yet opened. Check it loads before adding to the download script.
+    notes: Share-alike. Community-written, so official sources take precedence on entry rules.
 
   - id: renfe-luggage
     title: Renfe, carrying luggage on the train
@@ -103,14 +103,13 @@ sources:
 
   - id: eu-rail-passenger-rights
     title: Your Europe, rail passenger rights
-    url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_ja.htm
+    url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_en.htm
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
     licence_evidence: The page has no statement of its own; the EU legal notice says EU-owned content is CC BY 4.0 unless indicated. Confirm via the page's Legal notice link
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
-    notes: The URL ends in index_ja.htm. Use the English version (index_en.htm) if it exists, and confirm it before the download script uses it.
 
   - id: eu-rail-faq
     title: Your Europe, rail passenger rights FAQ
@@ -118,27 +117,6 @@ sources:
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
     licence_evidence: Same as eu-rail-passenger-rights
-    licence_verified: false
-    checked_on: 2026-12-21
-    commit_text: false
-
-  - id: eurlex-rail-summary
-    title: EUR-Lex, summary of Regulation (EU) 2021/782 on rail passengers' rights
-    url: https://eur-lex.europa.eu/EN/legal-content/summary/eu-rail-passengers-rights.html
-    publisher: Publications Office of the European Union
-    licence: Not yet checked (EUR-Lex has its own copyright notice)
-    licence_evidence: Not yet checked
-    licence_verified: false
-    checked_on: 2026-12-21
-    commit_text: false
-    notes: Legal text; useful for multi-passage questions. Read EUR-Lex's own legal notice first.
-
-  - id: europarl-passenger-rights
-    title: European Parliament fact sheet, passenger rights
-    url: https://www.europarl.europa.eu/factsheets/en/sheet/48/les-droits-des-passagers
-    publisher: European Parliament
-    licence: Not yet checked (Parliament has its own legal notice)
-    licence_evidence: Not yet checked
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
