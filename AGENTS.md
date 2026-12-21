@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository. This is the single sou
 
 ## What this is
 
-RagToNoBull is a RAG service that cites its sources, refuses what they can't support, and measures its own accuracy. It is a public portfolio repo, so the commit history is read by reviewers. The evals are the point of the project, not the pipeline.
+RagAndNoBull is a RAG service that cites its sources, refuses what they can't support, and measures its own accuracy. It is a public portfolio repo, so the commit history is read by reviewers. The evals are the point of the project, not the pipeline.
 
 Status: early. Today the repo holds the README, licence, decisions log and `.gitignore`. The layout and commands below are the plan, not what exists. Check the tree before assuming a file is there.
 

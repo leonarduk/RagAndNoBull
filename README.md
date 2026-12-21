@@ -1,8 +1,8 @@
-# RagToNoBull
+# RagAndNoBull
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** No results yet. The numbers will be published here as they exist, because a project called RagToNoBull should not make claims it cannot back up.
+**Status: work in progress.** No results yet. The numbers will be published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
 
 ## What it is meant to do
 
