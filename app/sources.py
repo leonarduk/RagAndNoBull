@@ -1,0 +1,62 @@
+"""Corpus source manifest: <corpus>/sources.yaml."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+REQUIRED = ("id", "title", "url", "licence")
+
+
+class SourceError(Exception):
+    """The manifest is malformed."""
+
+
+@dataclass(frozen=True)
+class SourceEntry:
+    id: str
+    title: str
+    url: str
+    licence: str
+    publisher: str = ""
+    licence_verified: bool = False
+    commit_text: bool = False
+    notes: str = ""
+
+
+def load_sources(path: str | Path) -> list[SourceEntry]:
+    path = Path(path)
+    if not path.exists():
+        raise SourceError(f"{path} not found")
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    items = data.get("sources")
+    if not isinstance(items, list) or not items:
+        raise SourceError(f"{path} has no 'sources' list")
+    entries: list[SourceEntry] = []
+    seen: set[str] = set()
+    for position, item in enumerate(items, start=1):
+        missing = [key for key in REQUIRED if not (item or {}).get(key)]
+        if missing:
+            raise SourceError(f"{path} entry {position} is missing {', '.join(missing)}")
+        if item["id"] in seen:
+            raise SourceError(f"{path} has a duplicate id '{item['id']}'")
+        seen.add(item["id"])
+        entries.append(
+            SourceEntry(
+                id=str(item["id"]),
+                title=str(item["title"]),
+                url=str(item["url"]),
+                licence=str(item["licence"]),
+                publisher=str(item.get("publisher", "")),
+                licence_verified=bool(item.get("licence_verified", False)),
+                commit_text=bool(item.get("commit_text", False)),
+                notes=str(item.get("notes", "")),
+            )
+        )
+    return entries
+
+
+def corpus_raw_dir(corpus_dir: str | Path, data_root: str | Path = "data") -> Path:
+    """Where downloaded documents for a corpus live (git-ignored)."""
+    return Path(data_root) / Path(corpus_dir).name / "raw"

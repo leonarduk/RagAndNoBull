@@ -1,0 +1,85 @@
+"""Download corpus sources into a git-ignored folder, recording the retrieval date.
+
+Documents are never committed unless the licence allows it; only the URLs are. The retrieval
+date written here is the one every answer cites.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Callable
+
+from app.sources import SourceEntry
+
+USER_AGENT = "RagAndNoBull/0.0 (portfolio project; https://github.com/leonarduk/RagAndNoBull)"
+
+# opener(url) -> (body bytes, content-type header value)
+Opener = Callable[[str], tuple[bytes, str]]
+
+
+class FetchError(Exception):
+    """A source could not be downloaded."""
+
+
+def _urllib_opener(url: str) -> tuple[bytes, str]:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read(), response.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as exc:
+        raise FetchError(f"{url} returned HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise FetchError(f"cannot reach {url}: {exc}") from exc
+
+
+def _extension(content_type: str, url: str) -> str:
+    kind = content_type.split(";")[0].strip().lower()
+    if kind == "application/pdf" or url.lower().endswith(".pdf"):
+        return ".pdf"
+    if kind in ("text/html", "application/xhtml+xml") or url.lower().endswith((".html", ".htm")):
+        return ".html"
+    return ".txt"
+
+
+def meta_path(raw_dir: Path, source_id: str) -> Path:
+    return raw_dir / f"{source_id}.meta.json"
+
+
+def fetch_source(
+    entry: SourceEntry,
+    raw_dir: str | Path,
+    opener: Opener | None = None,
+    today: dt.date | None = None,
+    refresh: bool = False,
+) -> Path:
+    """Download one source and write <id>.<ext> plus <id>.meta.json. Skips files already present."""
+    raw_dir = Path(raw_dir)
+    existing = meta_path(raw_dir, entry.id)
+    if existing.exists() and not refresh:
+        return raw_dir / json.loads(existing.read_text(encoding="utf-8"))["file"]
+    body, content_type = (opener or _urllib_opener)(entry.url)
+    if not body:
+        raise FetchError(f"{entry.url} returned an empty body")
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    file_name = entry.id + _extension(content_type, entry.url)
+    (raw_dir / file_name).write_bytes(body)
+    meta = {
+        "id": entry.id,
+        "url": entry.url,
+        "file": file_name,
+        "content_type": content_type,
+        "retrieved_on": (today or dt.datetime.now(dt.timezone.utc).date()).isoformat(),
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "bytes": len(body),
+    }
+    existing.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return raw_dir / file_name
+
+
+def read_meta(raw_dir: str | Path, source_id: str) -> dict | None:
+    path = meta_path(Path(raw_dir), source_id)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
