@@ -1,0 +1,84 @@
+"""Ingestion pipeline: downloaded document -> text -> chunks -> embeddings -> store."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from app.chunking import chunk_text
+from app.documents import read_document
+from app.fetch import read_meta
+from app.providers import Embedder
+from app.sources import SourceEntry, corpus_raw_dir, load_sources
+from app.store import NewChunk, Store
+
+
+class IngestError(Exception):
+    """A source could not be ingested."""
+
+
+@dataclass
+class IngestReport:
+    ingested: dict[str, int] = field(default_factory=dict)  # source_id -> chunks stored
+    failed: dict[str, str] = field(default_factory=dict)  # source_id -> reason
+
+    @property
+    def total_chunks(self) -> int:
+        return sum(self.ingested.values())
+
+
+def ingest_source(
+    entry: SourceEntry,
+    raw_dir: str | Path,
+    store: Store,
+    embedder: Embedder,
+    chunk_size: int = 800,
+    chunk_overlap: int = 100,
+) -> int:
+    """Index one downloaded source, replacing any earlier chunks for it. Returns the chunk count.
+
+    Embedding happens before the old chunks are deleted, so a failed run leaves the index unchanged.
+    """
+    raw_dir = Path(raw_dir)
+    meta = read_meta(raw_dir, entry.id)
+    if meta is None:
+        raise IngestError("not downloaded yet: run fetch first")
+    document = read_document(raw_dir / meta["file"])
+    chunks = chunk_text(document.text, chunk_size, chunk_overlap)
+    if not chunks:
+        raise IngestError("no text extracted (empty page, or content loaded by scripts)")
+    vectors = embedder.embed([chunk.text for chunk in chunks])
+    if len(vectors) != len(chunks):
+        raise IngestError(f"embedder returned {len(vectors)} vectors for {len(chunks)} chunks")
+    common = {
+        "title": entry.title,
+        "url": entry.url,
+        "licence": entry.licence,
+        "licence_verified": entry.licence_verified,
+        "retrieved_on": meta["retrieved_on"],
+        "content_sha256": meta["sha256"],
+    }
+    new_chunks = [
+        NewChunk(entry.id, chunk.index, chunk.text, vector, {**common, "start": chunk.start, "end": chunk.end})
+        for chunk, vector in zip(chunks, vectors)
+    ]
+    store.delete_source(entry.id)
+    return store.add_chunks(new_chunks)
+
+
+def ingest_corpus(
+    corpus_dir: str | Path,
+    store: Store,
+    embedder: Embedder,
+    chunk_size: int = 800,
+    chunk_overlap: int = 100,
+    data_root: str | Path = "data",
+) -> IngestReport:
+    """Index every source in <corpus_dir>/sources.yaml. A failing source is reported, not fatal."""
+    report = IngestReport()
+    raw_dir = corpus_raw_dir(corpus_dir, data_root)
+    for entry in load_sources(Path(corpus_dir) / "sources.yaml"):
+        try:
+            report.ingested[entry.id] = ingest_source(entry, raw_dir, store, embedder, chunk_size, chunk_overlap)
+        except IngestError as exc:
+            report.failed[entry.id] = str(exc)
+    return report

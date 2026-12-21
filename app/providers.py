@@ -69,7 +69,7 @@ class Config:
     roles: dict[str, RoleAssignment]
     chunk_size: int = 800
     chunk_overlap: int = 100
-    store_path: str = "data/index.sqlite"
+    store_path: str = "data/{corpus}/index.sqlite"
     raw: dict = field(default_factory=dict, compare=False)
 
     def role(self, name: str) -> RoleAssignment:
@@ -107,7 +107,7 @@ def parse_config(data: dict) -> Config:
         roles=roles,
         chunk_size=int(chunking.get("size", 800)),
         chunk_overlap=int(chunking.get("overlap", 100)),
-        store_path=str(store.get("path", "data/index.sqlite")),
+        store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
         raw=data,
     )
 

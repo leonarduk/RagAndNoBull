@@ -15,4 +15,4 @@ chunking:
   size: 800
   overlap: 100
 store:
-  path: data/index.sqlite
+  path: data/{corpus}/index.sqlite   # one index per corpus
