@@ -31,3 +31,7 @@ Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIO
 ## Results
 
 Not yet available.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). The code is source-available: free to read, run and modify for noncommercial purposes. Commercial use needs the author's permission.

@@ -17,4 +17,4 @@ A log of the choices made in this project and why. Each row should be something 
 | 2026-12-21 | Record provider and model name on every eval row, and store the embedding model name with the index (changing it means re-indexing) | Decided | Runs are only comparable when the models are known; vectors from different embedding models cannot be compared | |
 | 2026-12-21 | Hosted APIs (including DeepSeek) are used with public documents only; real private data stays on local models | Decided | Private data must not leave the machine; a bank deployment would use an approved provider | |
 | 2026-12-21 | Keep model names in configuration, not code | Decided | Hosted model names change often | |
-| | Licence for the repo | Open | | Before the repo is promoted |
+| 2026-12-21 | Licence: PolyForm Noncommercial 1.0.0 (source-available, not open source) | Decided | Anyone may read, run and modify the code for noncommercial purposes; commercial use needs my permission. Public hosting still lets others view and fork it, which no licence can prevent | I want contributors or commercial users, or a lawyer's review says otherwise |
