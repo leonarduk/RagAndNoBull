@@ -7,12 +7,12 @@ import json
 import sys
 from pathlib import Path
 
-from app.cli import embedder_and_index
+from app.cli import embedder_and_index, open_index
 from app.golden import GoldenError
 from app.providers import ConfigError, ProviderError
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
-from app.store import SQLiteStore, StoreModelMismatch
+from app.store import StoreModelMismatch
 from evals.retrieval import EvalError, QuestionResult, evaluate
 
 
@@ -37,9 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args) -> int:
     corpus = Path(args.corpus)
     embedder, store_path, config = embedder_and_index(corpus, args)
-    if not store_path.exists():
-        raise RetrievalError(f"{store_path} not found: run ingest first")
-    store = SQLiteStore(store_path, embedder.index_name)
+    store = open_index(store_path, embedder)
     try:
         summary, results = evaluate(corpus, store, embedder, args.k, args.data_root, args.include_unverified)
     finally:

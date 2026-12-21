@@ -4,7 +4,7 @@ Status as of 21 December 2026.
 
 ## Purpose and precedence
 
-This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo. In Week 1, Sessions 1 and 2 and the pre-flight are built, and so is Session 3, with a first retrieval baseline. Session 4 is next.
+This doc is the plan and status record for RagAndNoBull, written for AI coding agents working in the repo. In Week 1, Sessions 1 and 2 and the pre-flight are built, and so is Session 3, with a first retrieval baseline. Session 4 is in progress.
 
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (97 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval and its eval are built; answers and refusals are not, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (111 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers are built; the refusal layers and their eval are not, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -33,6 +33,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Pre-flight: real-page run, Windows test, query embedding, rail URL, dated snapshots | Complete | Snapshot `e02cfff641c9`, 442 chunks at 800/100 |
 | Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
 | Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
+| Cited answers and the `ask` command (Session 4) | Complete | `app/answer.py`, 12 tests; tried by hand on all 25 questions, not yet scored |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
@@ -65,7 +66,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Twelve modules in `app/` are built, plus the retrieval eval in `evals/`; the answer layer, answer evals and pgvector are still planned.
+Thirteen modules in `app/` are built, plus the retrieval eval in `evals/`; the refusal layers, answer evals and pgvector are still planned.
 
 **Built**
 
@@ -79,19 +80,20 @@ Twelve modules in `app/` are built, plus the retrieval eval in `evals/`; the ans
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
 | `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
+| `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest` and `search`, each followed by `<corpus>` (then the question for `search`) |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search` and `ask`, each followed by `<corpus>` (then the question for `search` and `ask`) |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 97 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 111 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
 
-- In `app/rag.py` or beside it: prompt, cited answers, refusal layers (Session 4).
-- API endpoint `/ask` and the CLI `ask` command (Session 4).
+- In or beside `app/answer.py`: the live-data check and relevance threshold (Session 4).
+- API endpoint `/ask` (Session 4).
 - In `evals/`: refusal and answer metrics, and the paired comparison of two runs (Session 4 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A configurable live-data word list in `travel/` settings (Session 4).
@@ -142,12 +144,12 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 3. **Done:** retrieval eval with recall@k and MRR, using the hit definition in rule 5.
 4. **Done:** run 0 recorded in the README. At k=5 it misses Q2, Q12 and Q22, which all need more than one passage. Consider a larger k for Session 4: k=10 finds everything for 14 of 15, at about twice the text.
 
-### Session 4: cited answers and refusals (about 2.5-3 hours), not started
+### Session 4: cited answers and refusals (about 2.5-3 hours), in progress
 
-1. Answer function: numbered sources, cite as \[1\], \[2\], reply with an exact not-covered marker when the sources lack the answer; return citations with title, URL, retrieval date, licence and a short snippet. Commit: “add cited answers with retrieval dates”.
+1. **Done:** `ask` command and answer function: numbered sources, \[1\]-style citations with title, URL, retrieval date, licence and snippet, and an exact not-covered marker. In a hand-read trial with `qwen3.5:9b`, the marker alone declined Q10, Q19, Q24 and Q25 but not Q16, and wrongly declined Q20 (not yet verified). Q14 left out the residence-document condition. `gemma3:4b` was worse: it answered Q16, Q19 and Q24 with irrelevant facts and cited a wrong source for Q4. The citation check cannot catch that. Asked “Do I need a visa for Spain?” without a nationality, `qwen3.5:9b` wrongly extended the British 90-day rule to all “other nationals”: the FCDO chunk does not say it is for British citizens. Add this as a golden question.
 2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Do not rely on the score threshold: in a debug run with `nomic-embed-text`, some unanswerable questions had higher top scores than some answerable ones, so no single cut-off separated them. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
    When sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
-3. CLI `ask` command and a minimal `/ask` endpoint. Commit: “add cli and /ask endpoint”.
+3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
 5. Refusal eval, including false refusals (rule 6), over verified rows. Commit: “add refusal eval”.
 
@@ -236,7 +238,7 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look), decide Q9, and check the five unanswerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
-3. Owner or agent: choose k for the answer step (rule 2 applies: the k=5 and k=10 difference is two questions).
+3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
 6. Agent, when asked: build Session 4 (cited answers, refusals).
@@ -250,7 +252,7 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 - Travel facts go stale. Every answer must carry the retrieval date, and the stale-risk questions test that.
 - Time: if sessions overrun, protect the golden set and baseline run first; cut pgvector first in Week 2.
 - Committing something personal. Do not just delete the file: rotate any key at once and rewrite history before anything else is pushed. The ruleset blocks force pushes, so the owner must disable it for that rewrite and turn it back on.
-- Example model names in `config.example.yaml` (`nomic-embed-text`, `qwen2.5:7b-instruct`, `deepseek-flash`) are placeholders and change often. Keep them in configuration.
+- Example model names in `config.example.yaml` (`nomic-embed-text`, `qwen3.5:9b`, `deepseek-flash`) are placeholders and change often. Keep them in configuration.
 
 **Commands**
 
@@ -263,6 +265,7 @@ python -m app snapshot travel     # record checksums in travel/snapshot.json; --
 python -m app golden travel       # check golden passages; writes data/travel/golden-check.md
 python -m app ingest travel       # chunk, embed, store; logs provider and model
 python -m app search travel "Do I need a visa for Spain?"   # closest chunks; add --embedder hash for the dry-run index
+python -m app ask travel "Do I need a visa for Spain?"      # cited answer from the configured model
 python -m evals travel            # score retrieval on verified questions; add --include-unverified to debug
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
