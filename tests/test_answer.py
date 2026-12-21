@@ -131,3 +131,40 @@ def test_cli_ask_refuses_live_data_with_the_corpus_message(corpus, tmp_path, cap
     (corpus / "settings.yaml").write_text("live_data: {always: [seats left]}\n", encoding="utf-8")
     assert main(["ask", str(corpus), "Any seats left?", *common], generator=generator) == 1
     assert "needs a message" in capsys.readouterr().err
+
+
+def test_community_sources_are_marked_for_the_model():
+    system, user = build_messages("?", CHUNKS[:2], community={"s2"})
+    assert "[1] Page 1 (retrieved" in user["content"] and "[2] Page 2 (community-written, retrieved" in user["content"]
+    assert "community-written" in system["content"]
+
+
+@pytest.mark.parametrize("reply, mixed", [("A [1]. B [2].", True), ("A [1][3].", False), ("B [2].", False), ("NOT_COVERED", False)])
+def test_an_answer_knows_when_it_mixes_official_and_community_sources(reply, mixed):
+    assert check_reply(reply, CHUNKS, "m", community={"s2"}).mixes_community is mixed
+
+
+def test_community_sources_come_last_but_keep_their_order(monkeypatch):
+    monkeypatch.setattr("app.answer.retrieve", lambda *args: CHUNKS)
+    answer = answer_question("?", None, None, FakeGenerator(["Yes [3]."]), community={"s1"})
+    assert [c.source_id for c in answer.chunks] == ["s2", "s3", "s1"]
+    assert answer.citations[0].chunk.source_id == "s1" and answer.citations[0].community
+
+
+def test_cli_ask_warns_when_an_answer_mixes_both_kinds(tmp_path, capsys):
+    corpus, data = tmp_path / "demo", str(tmp_path / "data")
+    corpus.mkdir()
+    (corpus / "sources.yaml").write_text(
+        "sources:\n  - {id: official, title: Official, url: 'https://example.test/o', licence: L}\n"
+        "  - {id: wiki, title: Wiki, url: 'https://example.test/w', licence: L, community: true}\n", encoding="utf-8")
+    opener = lambda url: (b"A passport must be valid for three months.", "text/plain")
+    for command in (["fetch"], ["ingest", "--embedder", "hash"]):
+        assert main([command[0], str(corpus), "--data-root", data, *command[1:]], opener=opener) == 0
+    ask = ["ask", str(corpus), "How long must a passport be valid?", "--data-root", data, "--embedder", "hash"]
+    capsys.readouterr()
+    assert main(ask, generator=FakeGenerator(["Three months [1][2]."])) == 0
+    out = capsys.readouterr().out
+    assert "is community-written. Where that differs from the other sources, follow the others." in out
+    assert out.count("(community-written, retrieved") == 1
+    assert main(ask, generator=FakeGenerator(["Three months [1]."])) == 0
+    assert "follow the others" not in capsys.readouterr().out

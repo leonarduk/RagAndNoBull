@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from textwrap import shorten
 
-from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, answer_question
+from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, answer_question
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
@@ -15,7 +15,7 @@ from app.live_data import LiveDataError, load_live_data
 from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
-from app.sources import corpus_raw_dir, load_sources
+from app.sources import community_ids, corpus_raw_dir, load_sources
 from app.store import SQLiteStore, StoreModelMismatch
 
 
@@ -130,7 +130,7 @@ def _ask(corpus: Path, args, generator: Generator | None) -> int:
             config = config or load_config(args.config)
             print(check_role(config.role("generate"), probe=True))
             generator = build_generator(config)
-        answer = answer_question(args.question, store, embedder, generator, args.k, live_data, min_score)
+        answer = answer_question(args.question, store, embedder, generator, args.k, live_data, min_score, community_ids(corpus))
     finally:
         store.close()
     print()
@@ -143,10 +143,16 @@ def _ask(corpus: Path, args, generator: Generator | None) -> int:
     if answer.status != ANSWERED:
         print(f"No supported answer: {answer.problem}.", file=sys.stderr)
         return 1
-    print(answer.text + "\n\nSources:")
+    print(answer.text)
+    if answer.mixes_community:
+        numbers = [f"[{citation.number}]" for citation in answer.citations if citation.community]
+        print(f"\nNote: {''.join(numbers)} {'is' if len(numbers) == 1 else 'are'} {COMMUNITY_LABEL}. "
+              "Where that differs from the other sources, follow the others.")
+    print("\nSources:")
     for citation in answer.citations:
         chunk = citation.chunk
-        print(f"[{citation.number}] {chunk.title} (retrieved {chunk.retrieved_on}, {chunk.licence})")
+        label = f"{COMMUNITY_LABEL}, " if citation.community else ""
+        print(f"[{citation.number}] {chunk.title} ({label}retrieved {chunk.retrieved_on}, {chunk.licence})")
         print(f"    {chunk.url}")
         print("    " + shorten(chunk.text, width=200, placeholder=" ..."))
     return 0

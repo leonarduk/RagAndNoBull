@@ -22,6 +22,7 @@ class SourceEntry:
     publisher: str = ""
     licence_verified: bool = False
     commit_text: bool = False
+    community: bool = False  # written by volunteers: when sources disagree, the others win
     notes: str = ""
 
 
@@ -51,10 +52,16 @@ def load_sources(path: str | Path) -> list[SourceEntry]:
                 publisher=str(item.get("publisher", "")),
                 licence_verified=bool(item.get("licence_verified", False)),
                 commit_text=bool(item.get("commit_text", False)),
+                community=bool(item.get("community", False)),
                 notes=str(item.get("notes", "")),
             )
         )
     return entries
+
+
+def community_ids(corpus_dir: str | Path) -> frozenset[str]:
+    """Sources marked community in the manifest. Read when answering, so changing the mark needs no new index."""
+    return frozenset(entry.id for entry in load_sources(Path(corpus_dir) / "sources.yaml") if entry.community)
 
 
 def corpus_raw_dir(corpus_dir: str | Path, data_root: str | Path = "data") -> Path:

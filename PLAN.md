@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (142 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers, refusal layers and the refusal eval are built, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (150 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers, refusal layers and the refusal eval are built, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20 and Q21 are answerable but not verified; Q9 is unclear; none held out yet |
+| Golden set v0 `travel/golden.csv` | Needs owner check | 26 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20, Q21 and Q26 are answerable but not verified; Q9 is unclear; none held out yet |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -38,7 +38,8 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Refusal eval (Session 4) | Complete | `evals/refusal.py`, 6 tests |
 | Refusal baseline, run 0 (Session 4) | Complete | `README.md`: refused 4/5 that it should, wrongly refused 0/15; misses Q16 |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
-| Source-conflict rule and `/ask` endpoint (Session 4) | Not started |  |
+| Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
+| `/ask` endpoint (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -91,8 +92,8 @@ Fourteen modules in `app/` are built, plus the retrieval and refusal evals in `e
 | `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 142 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
-| `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
+| `tests/` | 150 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (26 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
@@ -121,7 +122,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, and Session 4 still needs the source-conflict rule and the `/ask` endpoint. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, and Session 4 still needs the `/ask` endpoint. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -152,7 +153,8 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 
 1. **Done:** `ask` command and answer function: numbered sources, \[1\]-style citations with title, URL, retrieval date, licence and snippet, and an exact not-covered marker. In a hand-read trial with `qwen3.5:9b`, the marker alone declined Q10, Q19, Q24 and Q25 but not Q16, and wrongly declined Q20 (not yet verified). Q14 left out the residence-document condition. `gemma3:4b` was worse: it answered Q16, Q19 and Q24 with irrelevant facts and cited a wrong source for Q4. The citation check cannot catch that. Asked “Do I need a visa for Spain?” without a nationality, `qwen3.5:9b` wrongly extended the British 90-day rule to all “other nationals”: the FCDO chunk does not say it is for British citizens. Add this as a golden question.
 2. **Done:** refusal layers: the live-data check, a relevance cut-off (`min_score`, 0.65 for `nomic-embed-text`), then the model’s not-covered marker. In a hand trial the word check refused Q10, Q24 and Q25 and no answerable golden question, and got 27 of 28 other questions right after one bug fix; it missed “Is my flight to Faro delayed?”, which the model then declined. Still wrong: Q16 is answered “No”, Q20 is declined, and a question about Eurostar luggage gets an explanation with citations instead of “not covered”.
-   **Still to do:** when sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
+   **Done:** when sources conflict, official ones win. Sources marked `community: true` are listed last and labelled for the model, a one-line rule tells it to follow the others, and `ask` prints a warning whenever an answer cites both kinds. Q26 covers the Portugal passport conflict (not yet verified). Five versions were compared by hand on the golden questions and four extra ones. A longer rule made the model refuse Q6 and repeat its own instructions in Q21. With the chosen one, four of the five conflict questions lead with the official rule, and the fifth (an Australian traveller) leads with Wikivoyage but shows the warning.
+   **Watch in the answer evals:** reordering the sources made Q17 say that a passport issued over 10 years ago “could still be valid”, which is wrong. The original answer had it right.
 3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
 5. **Done:** refusal eval, including false refusals (rule 6), over verified rows. Run 0 is in the README: it answers Q16, which it should refuse, and wrongly refuses none of the 15 verified answerable questions. Q20 is wrongly refused in debug runs but is not verified, so it is not in that score.
@@ -208,7 +210,7 @@ Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock po
 
 ## Corpus and golden set
 
-The travel corpus has 15 listed sources and 25 drafted questions; the owner has verified 15 of the 19 answerable ones and all 5 that should be refused, and only those are scored.
+The travel corpus has 15 listed sources and 26 drafted questions; the owner has verified 15 of the 20 answerable ones and all 5 that should be refused, and only those are scored.
 
 **Sources** (`travel/sources.yaml`; documents are never committed, only URLs; the retrieval date is written by `fetch`)
 
@@ -241,11 +243,11 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look) and decide Q9. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+2. Owner: verify the remaining golden answers (Q7, Q14, Q20, Q21 and Q26 need the closest look) and decide Q9. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
-5. Agent, Session 4: the rule for conflicting sources.
-6. Agent, when asked: finish Session 4 (source-conflict rule, `/ask` endpoint).
+5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
+6. Agent, when asked: finish Session 4 (`/ask` endpoint).
 7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 

@@ -15,6 +15,7 @@ from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, SYSTEM_PROMPT
 from app.live_data import load_live_data
 from app.providers import Embedder, Generator
 from app.snapshot import check_manifest
+from app.sources import community_ids
 from app.store import Store
 from evals.common import check_index, file_hash, proportion, select_rows
 
@@ -63,11 +64,11 @@ def evaluate(
     manifest = check_manifest(corpus_dir, data_root)
     check_index(store, manifest)
     rows, skipped = select_rows(corpus_dir, {"yes", "no"}, include_unverified)
-    live_data = load_live_data(corpus_dir)
+    live_data, community = load_live_data(corpus_dir), community_ids(corpus_dir)
     results = []
     for row in rows:
         started = time.perf_counter()
-        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score)
+        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community)
         seconds = time.perf_counter() - started
         usage = getattr(generator, "last_usage", None) or {}
         results.append(RefusalResult(row["id"], row["question"], row["verified"] == "yes",

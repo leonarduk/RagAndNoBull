@@ -4,6 +4,7 @@
 # checked_on is the date the licence was last checked. The retrieval date of each
 # document is written by the download script when it fetches the page.
 # licence_verified: false means the licence has not been confirmed from the publisher.
+# community: true means volunteers write it, so the other sources win when they disagree.
 
 sources:
   - id: fcdo-spain-entry
@@ -62,6 +63,7 @@ sources:
     title: Wikivoyage, Portugal
     url: https://en.wikivoyage.org/wiki/Portugal
     publisher: Wikivoyage contributors
+    community: true
     licence: CC BY-SA 4.0
     licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
     licence_verified: true
@@ -73,6 +75,7 @@ sources:
     title: Wikivoyage, Spain
     url: https://en.wikivoyage.org/wiki/Spain
     publisher: Wikivoyage contributors
+    community: true
     licence: CC BY-SA 4.0
     licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
     licence_verified: true
