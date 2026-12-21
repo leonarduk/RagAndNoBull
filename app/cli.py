@@ -1,4 +1,4 @@
-"""Command line: python -m app fetch <corpus> | ingest <corpus>."""
+"""Command line: python -m app fetch <corpus> | snapshot <corpus> | ingest <corpus>."""
 from __future__ import annotations
 
 import argparse
@@ -8,6 +8,7 @@ from pathlib import Path
 from app.fetch import FetchError, Opener, fetch_source
 from app.ingest import ingest_corpus
 from app.providers import ConfigError, HashEmbedder, ProviderError, build_embedder, check_role, load_config
+from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.sources import corpus_raw_dir, load_sources
 from app.store import SQLiteStore
 
@@ -17,8 +18,12 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     fetch = sub.add_parser("fetch", help="download the sources listed in <corpus>/sources.yaml")
     fetch.add_argument("corpus", help="corpus folder, for example travel")
-    fetch.add_argument("--refresh", action="store_true", help="download again and update the retrieval date")
+    fetch.add_argument("--refresh", action="store_true", help="download again, archiving the old copy")
     fetch.add_argument("--data-root", default="data")
+    snapshot = sub.add_parser("snapshot", help="record the downloads' checksums in <corpus>/snapshot.json")
+    snapshot.add_argument("corpus")
+    snapshot.add_argument("--check", action="store_true", help="compare the downloads with the recorded snapshot instead")
+    snapshot.add_argument("--data-root", default="data")
     ingest = sub.add_parser("ingest", help="chunk, embed and store the downloaded sources")
     ingest.add_argument("corpus")
     ingest.add_argument("--config", default="config.yaml")
@@ -34,8 +39,12 @@ def main(argv: list[str] | None = None, opener: Opener | None = None) -> int:
     try:
         if args.command == "fetch":
             return _fetch(corpus, args, opener)
+        if args.command == "snapshot":
+            manifest = (check_manifest if args.check else write_manifest)(corpus, args.data_root)
+            print(f"snapshot {manifest['snapshot']}: {len(manifest['sources'])} sources {'match' if args.check else 'recorded'}")
+            return 0
         return _ingest(corpus, args)
-    except (ConfigError, ProviderError, FetchError) as exc:
+    except (ConfigError, ProviderError, FetchError, SnapshotError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

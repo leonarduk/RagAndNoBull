@@ -67,6 +67,15 @@ def meta_path(raw_dir: Path, source_id: str) -> Path:
     return raw_dir / f"{source_id}.meta.json"
 
 
+def _archive(raw_dir: Path, meta: dict) -> None:
+    """Move the current copy of a source to history/<id>/<retrieval date>-<hash>/ so old results stay reproducible."""
+    target = raw_dir / "history" / meta["id"] / f"{meta['retrieved_on']}-{meta['sha256'][:12]}"
+    target.mkdir(parents=True, exist_ok=True)
+    for path in (raw_dir / meta["file"], meta_path(raw_dir, meta["id"])):
+        if path.exists():
+            path.replace(target / path.name)
+
+
 def fetch_source(
     entry: SourceEntry,
     raw_dir: str | Path,
@@ -74,15 +83,20 @@ def fetch_source(
     today: dt.date | None = None,
     refresh: bool = False,
 ) -> Path:
-    """Download one source and write <id>.<ext> plus <id>.meta.json. Skips files already present."""
+    """Download one source and write <id>.<ext> plus <id>.meta.json.
+
+    Skips a source already downloaded from the same URL unless refresh is set. A replaced copy is archived.
+    """
     raw_dir = Path(raw_dir)
-    existing = meta_path(raw_dir, entry.id)
-    if existing.exists() and not refresh:
-        return raw_dir / json.loads(existing.read_text(encoding="utf-8"))["file"]
+    current = read_meta(raw_dir, entry.id)
+    if current and current["url"] == entry.url and not refresh:
+        return raw_dir / current["file"]
     body, content_type = (opener or _urllib_opener)(entry.url)
     if not body:
         raise FetchError(f"{entry.url} returned an empty body")
     raw_dir.mkdir(parents=True, exist_ok=True)
+    if current:
+        _archive(raw_dir, current)
     file_name = entry.id + _extension(content_type, entry.url)
     (raw_dir / file_name).write_bytes(body)
     meta = {
@@ -94,7 +108,7 @@ def fetch_source(
         "sha256": hashlib.sha256(body).hexdigest(),
         "bytes": len(body),
     }
-    existing.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    meta_path(raw_dir, entry.id).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return raw_dir / file_name
 
 

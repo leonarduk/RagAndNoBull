@@ -1,10 +1,13 @@
 import datetime as dt
 import ssl
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from app.cli import main
 from app.fetch import FetchError, _ssl_context, fetch_source, read_meta
+from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.sources import SourceEntry, SourceError, corpus_raw_dir, load_sources
 
 ENTRY = SourceEntry(id="demo", title="Demo", url="https://example.test/page", licence="OGL v3.0")
@@ -31,9 +34,46 @@ def test_fetch_skips_existing_unless_refresh(tmp_path):
     assert len(calls) == 2 and read_meta(tmp_path, "demo")["retrieved_on"] == "2027-02-01"
 
 
+def test_refresh_archives_the_old_copy(tmp_path):
+    fetch_source(ENTRY, tmp_path, opener=lambda u: (b"old", "text/plain"), today=dt.date(2027, 1, 4))
+    fetch_source(ENTRY, tmp_path, opener=lambda u: (b"new", "text/html"), today=dt.date(2027, 2, 1), refresh=True)
+    assert not (tmp_path / "demo.txt").exists() and (tmp_path / "demo.html").read_bytes() == b"new"
+    (old,) = (tmp_path / "history" / "demo").iterdir()
+    assert old.name.startswith("2027-01-04-") and (old / "demo.txt").read_bytes() == b"old"
+    assert read_meta(old, "demo")["retrieved_on"] == "2027-01-04"
+
+
+def test_failed_refresh_keeps_the_current_copy(tmp_path):
+    path = fetch_source(ENTRY, tmp_path, opener=lambda u: (b"old", "text/plain"))
+    with pytest.raises(FetchError):
+        fetch_source(ENTRY, tmp_path, opener=lambda u: (b"", "text/plain"), refresh=True)
+    assert path.read_bytes() == b"old" and read_meta(tmp_path, "demo")
+
+
+def test_fetch_downloads_again_when_the_url_changes(tmp_path):
+    fetch_source(ENTRY, tmp_path, opener=lambda u: (b"old", "text/plain"))
+    moved = replace(ENTRY, url="https://example.test/moved")
+    assert fetch_source(moved, tmp_path, opener=lambda u: (u.encode(), "text/plain")).read_bytes() == moved.url.encode()
+
+
 def test_certificates_are_always_verified():
     context = _ssl_context()
     assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+
+
+def test_snapshot_records_and_checks_downloads(tmp_path, capsys):
+    corpus = tmp_path / "demo-corpus"
+    corpus.mkdir()
+    write(corpus, "sources:\n  - {id: demo, title: Demo, url: 'https://example.test/page', licence: L}\n")
+    data = tmp_path / "data"
+    with pytest.raises(SnapshotError, match="not downloaded: demo"):
+        write_manifest(corpus, data)
+    path = fetch_source(ENTRY, corpus_raw_dir(corpus, data), opener=lambda u: (b"v1", "text/plain"))
+    manifest = write_manifest(corpus, data)
+    assert check_manifest(corpus, data) == manifest and len(manifest["snapshot"]) == 12
+    path.write_bytes(b"edited")
+    assert main(["snapshot", str(corpus), "--check", "--data-root", str(data)]) == 1
+    assert "differ" in capsys.readouterr().err
 
 
 def test_fetch_picks_extension_from_content_type(tmp_path):

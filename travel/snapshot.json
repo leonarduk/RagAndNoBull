@@ -1,0 +1,110 @@
+{
+  "snapshot": "e02cfff641c9",
+  "sources": [
+    {
+      "id": "eu-ees-exempt-news",
+      "url": "https://home-affairs.ec.europa.eu/news/entry-exit-system-fully-operational-10-april-2026-who-exempt-2026-07-27_en",
+      "retrieved_on": "2026-12-21",
+      "sha256": "dfc52832b4c1b38bcce53a0e6e75f7bfa356dbc5d8bea61739939fdb2bf1f72b",
+      "bytes": 175167
+    },
+    {
+      "id": "eu-rail-faq",
+      "url": "https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/faq/indexamp_en.htm",
+      "retrieved_on": "2026-12-21",
+      "sha256": "e1e6e129c4a62555d43037695c3df9c23080220db781c1dfe49255c613784d13",
+      "bytes": 183218
+    },
+    {
+      "id": "eu-rail-passenger-rights",
+      "url": "https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_en.htm",
+      "retrieved_on": "2026-12-21",
+      "sha256": "37f6f81a2039d6b61b42431ff7abb7dc48cd818887b30af85693605331564b66",
+      "bytes": 173654
+    },
+    {
+      "id": "eu-your-europe-eu-nationals",
+      "url": "https://europa.eu/youreurope/passport_en",
+      "retrieved_on": "2026-12-21",
+      "sha256": "6356264b85e1a7d5482929a5805601c41eb911e83447b565e6b89afcac7fc59c",
+      "bytes": 152597
+    },
+    {
+      "id": "eu-your-europe-non-eu-family",
+      "url": "https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-family",
+      "retrieved_on": "2026-12-21",
+      "sha256": "14ef17f47d904084935539938b84256ff7e9e567dcdafb50dc3893b0068eba5c",
+      "bytes": 170186
+    },
+    {
+      "id": "fcdo-portugal-entry",
+      "url": "https://www.gov.uk/foreign-travel-advice/portugal/entry-requirements",
+      "retrieved_on": "2026-12-21",
+      "sha256": "0adeae56a78eee153de0eadd0461c357be248164f4f869ba0ea984e3849b9d83",
+      "bytes": 95549
+    },
+    {
+      "id": "fcdo-portugal-summary",
+      "url": "https://www.gov.uk/foreign-travel-advice/portugal",
+      "retrieved_on": "2026-12-21",
+      "sha256": "1754154c64bc89d6a375301186336164257c93d4b6496cf2dc731a9f652ec432",
+      "bytes": 76516
+    },
+    {
+      "id": "fcdo-spain-entry",
+      "url": "https://www.gov.uk/foreign-travel-advice/spain/entry-requirements",
+      "retrieved_on": "2026-12-21",
+      "sha256": "b63ee7efca8c727320ca00bfabeb63db39fdc4c9ddaa97f89865f8e3aaa65e42",
+      "bytes": 95288
+    },
+    {
+      "id": "fcdo-spain-safety",
+      "url": "https://www.gov.uk/foreign-travel-advice/spain/safety-and-security",
+      "retrieved_on": "2026-12-21",
+      "sha256": "4086e1c43a27df061046e6bc63f2b3a22de0af92ab1224bfe6e897d52cf4afc5",
+      "bytes": 121323
+    },
+    {
+      "id": "fcdo-spain-warnings",
+      "url": "https://www.gov.uk/foreign-travel-advice/spain/warnings-and-insurance",
+      "retrieved_on": "2026-12-21",
+      "sha256": "5d81bc02102b8e40d2d206ffb16779f6868a4fc7d15e056d18e758ffac216640",
+      "bytes": 76909
+    },
+    {
+      "id": "gov-uk-ees-guidance",
+      "url": "https://www.gov.uk/guidance/eu-entryexit-system",
+      "retrieved_on": "2026-12-21",
+      "sha256": "2a9e75e2154e5846e570260d629e3c9abf42b28213ab5fb3d2f0c82fb6f0a868",
+      "bytes": 90425
+    },
+    {
+      "id": "renfe-luggage",
+      "url": "https://www.renfe.com/es/en/travel/informacion-util/luggage/politica-de-equipajes",
+      "retrieved_on": "2026-12-21",
+      "sha256": "ab2a8a6b9b06a5fe6c81f7129476c1ddcbe0a1ab2def1fb4419765866b4f45b5",
+      "bytes": 57103
+    },
+    {
+      "id": "renfe-special-luggage",
+      "url": "https://www.renfe.com/es/en/travel/useful-information/luggage/equipajes-especiales",
+      "retrieved_on": "2026-12-21",
+      "sha256": "8bab417823379b7b8c56fc347e3d3d8f3cfdefc077bee42d5742b67b6b8dec54",
+      "bytes": 58965
+    },
+    {
+      "id": "wikivoyage-portugal",
+      "url": "https://en.wikivoyage.org/wiki/Portugal",
+      "retrieved_on": "2026-12-21",
+      "sha256": "090090e079b113a9f9626907442576e597f40f47db43e4e920261d357171d149",
+      "bytes": 410458
+    },
+    {
+      "id": "wikivoyage-spain",
+      "url": "https://en.wikivoyage.org/wiki/Spain",
+      "retrieved_on": "2026-12-21",
+      "sha256": "d2285e684f1d064013a0be75b96e35233063612386908a0b33379348ab1b11df",
+      "bytes": 491066
+    }
+  ]
+}
