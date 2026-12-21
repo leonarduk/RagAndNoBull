@@ -17,7 +17,7 @@ from app.rag import RetrievedChunk, retrieve
 from app.snapshot import check_manifest
 from app.sources import corpus_raw_dir
 from app.store import Store
-from evals.common import EvalError, check_index, file_hash, select_rows, wilson
+from evals.common import EvalError, check_index, file_hash, select_rows, wilson  # EvalError and wilson: also imported from here
 
 Span = tuple[str, int, int]  # source_id, start, end
 

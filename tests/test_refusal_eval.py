@@ -73,6 +73,7 @@ def test_only_verified_clear_development_questions_are_asked(run, capsys):
     assert len(generator.calls) == 1 and saved["unverified_skipped"] == 1
     assert saved["refusal_recall"]["count"] == 1 and saved["false_refusals"]["count"] == 0
     assert saved["generation_model"] == "fake-model" and saved["k"] == 10 and len(saved["prompt_sha256"]) == 12
+    assert len(saved["settings_sha256"]) == 12
     assert saved["publishable"] is False and "DEBUG RUN" in capsys.readouterr().out
 
 
