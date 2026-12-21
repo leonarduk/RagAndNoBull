@@ -13,7 +13,7 @@ Status: early. Built so far: provider interface, chunking, document conversion, 
 - **The repo is public and its history is permanent.** Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
 - **Public sources only.** Every source is listed in its corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date. Commit URLs and a download script, not documents, unless the licence allows redistribution.
 - **Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only.** Real private data stays on local models.
-- **Do not push without an explicit instruction from the owner.** Commit locally when asked, then wait.
+- **`main` only accepts pull requests.** A GitHub ruleset blocks direct pushes, force pushes and deletion, for the owner too. Work on a branch. Do not push it, open a pull request or merge one without an explicit instruction from the owner.
 - **Do not add a dependency, framework or feature outside the plan** without asking. Hand-roll first; compare frameworks later.
 - **Never tune against the held-out golden questions** (marked in the golden set). They are run once, at the end of Week 3.
 
@@ -45,7 +45,7 @@ Each corpus is a sub-project in its own top-level folder. It holds its `sources.
 
 - Language: Python. Keep the pipeline small and clear.
 - Unit tests must run offline with no model server and no database. Use the hash-based test embedder and a fake model. Mark tests that need Postgres or a model server.
-- One change per commit, with a descriptive message ("add chunking baseline", "add retrieval metrics"). No "wip" commits and no squashing the history into one commit.
+- One change per commit, with a descriptive message ("add chunking baseline", "add retrieval metrics"). No "wip" commits and no squashing the history into one commit: merge pull requests with a merge commit or a rebase.
 - Change one thing at a time in experiments, and record each result in the results table in the README, with the commit that produced it.
 - When a decision changes, update `DECISIONS.md` in the same commit.
 - Write the golden set before tuning anything. Check every expected answer against its source by hand.
