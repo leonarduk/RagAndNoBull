@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4"]
+certs = ["certifi"]  # root certificates for fetch, needed on some Windows machines
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]

@@ -1,9 +1,10 @@
 import datetime as dt
+import ssl
 from pathlib import Path
 
 import pytest
 
-from app.fetch import FetchError, fetch_source, read_meta
+from app.fetch import FetchError, _ssl_context, fetch_source, read_meta
 from app.sources import SourceEntry, SourceError, corpus_raw_dir, load_sources
 
 ENTRY = SourceEntry(id="demo", title="Demo", url="https://example.test/page", licence="OGL v3.0")
@@ -28,6 +29,11 @@ def test_fetch_skips_existing_unless_refresh(tmp_path):
     assert first == again and len(calls) == 1 and read_meta(tmp_path, "demo")["retrieved_on"] == "2027-01-04"
     fetch_source(ENTRY, tmp_path, opener=opener, today=dt.date(2027, 2, 1), refresh=True)
     assert len(calls) == 2 and read_meta(tmp_path, "demo")["retrieved_on"] == "2027-02-01"
+
+
+def test_certificates_are_always_verified():
+    context = _ssl_context()
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
 
 
 def test_fetch_picks_extension_from_content_type(tmp_path):

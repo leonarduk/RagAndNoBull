@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import ssl
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -25,15 +26,32 @@ class FetchError(Exception):
     """A source could not be downloaded."""
 
 
+def _ssl_context() -> ssl.SSLContext:
+    """Verify against the system's trusted roots plus certifi's when it is installed.
+
+    Python on Windows only sees roots Windows has already cached, so valid sites can fail without certifi.
+    """
+    context = ssl.create_default_context()
+    try:
+        import certifi
+    except ImportError:
+        return context
+    context.load_verify_locations(certifi.where())
+    return context
+
+
 def _urllib_opener(url: str) -> tuple[bytes, str]:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=60, context=_ssl_context()) as response:
             return response.read(), response.headers.get("Content-Type", "")
     except urllib.error.HTTPError as exc:
         raise FetchError(f"{url} returned HTTP {exc.code}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise FetchError(f"cannot reach {url}: {exc}") from exc
+        hint = ""
+        if isinstance(getattr(exc, "reason", None), ssl.SSLCertVerificationError):
+            hint = " (if the site's certificate is valid, install the root certificates: pip install 'ragandnobull[certs]')"
+        raise FetchError(f"cannot reach {url}: {exc}{hint}") from exc
 
 
 def _extension(content_type: str, url: str) -> str:
