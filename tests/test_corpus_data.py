@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from app.golden import load_golden, parse_passages
 from app.sources import load_sources
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,3 +29,18 @@ def test_golden_set_references_known_sources(corpus):
             continue
         for part in row["expected_source"].split(";"):
             assert part.split(":")[0].strip() in ids, f"golden row {row['id']} cites an unknown source"
+
+
+@pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
+def test_golden_passages_match_answerability_and_licences(corpus):
+    if not (corpus / "golden.csv").exists():
+        pytest.skip("no golden set yet")
+    entries = {entry.id: entry for entry in load_sources(corpus / "sources.yaml")}
+    for row in load_golden(corpus):
+        needed = parse_passages(row["expected_snippet"])
+        assert bool(needed) == (row["answerable"] == "yes"), f"golden row {row['id']}"
+        named = {part.split(":")[0].strip() for part in row["expected_source"].split(";")}
+        for passage in (p for alternatives in needed for p in alternatives):
+            assert passage.source_id in named, f"golden row {row['id']} quotes a source it does not name"
+            if entries[passage.source_id].licence.startswith("None stated"):
+                assert passage.sha256, f"golden row {row['id']} copies text from {passage.source_id}, which has no licence"
