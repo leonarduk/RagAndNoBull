@@ -22,7 +22,7 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/spain/safety-and-security
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; page footer not yet checked
+    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -32,7 +32,7 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/spain/warnings-and-insurance
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; page footer not yet checked
+    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -42,7 +42,7 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/portugal/entry-requirements
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; this page's footer not yet checked
+    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -53,7 +53,7 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/portugal
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; this page's footer not yet checked
+    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -106,7 +106,7 @@ sources:
     url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_en.htm
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page has no statement of its own; the EU legal notice says EU-owned content is CC BY 4.0 unless indicated. Confirm via the page's Legal notice link
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -116,7 +116,7 @@ sources:
     url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/faq/indexamp_en.htm
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: Same as eu-rail-passenger-rights
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -126,7 +126,7 @@ sources:
     url: https://europa.eu/youreurope/passport_en
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: EU legal notice says EU-owned content is CC BY 4.0 unless indicated; confirm via the page's Legal notice link
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -137,7 +137,7 @@ sources:
     url: https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-family
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: Same as eu-your-europe-eu-nationals
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -148,7 +148,7 @@ sources:
     url: https://home-affairs.ec.europa.eu/news/entry-exit-system-fully-operational-10-april-2026-who-exempt-2026-07-27_en
     publisher: European Commission, Migration and Home Affairs
     licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: Not yet checked on this site
+    licence_evidence: The page links https://commission.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
@@ -159,7 +159,7 @@ sources:
     url: https://www.gov.uk/guidance/eu-entryexit-system
     publisher: UK Government
     licence: Open Government Licence v3.0
-    licence_evidence: Same gov.uk site-wide statement as fcdo-spain-entry; this page's footer not yet checked
+    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
     licence_verified: false
     checked_on: 2026-12-21
     commit_text: false
