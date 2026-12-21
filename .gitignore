@@ -31,3 +31,6 @@ Thumbs.db
 
 # Eval output (keep the results table in the README or docs instead)
 evals/output/
+
+# Local config (copy of config.example.yaml)
+config.yaml
