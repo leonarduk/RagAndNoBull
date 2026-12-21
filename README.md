@@ -7,7 +7,7 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 ## What it is meant to do
 
 - Answer questions from a small set of public documents, with numbered citations and the date each source was retrieved.
-- Say "not covered" when the sources do not support an answer, and decline questions that need live data (prices, availability, a specific day's timetable).
+- Say "not covered" when the sources do not support an answer, and decline questions that need live data (anything tied to a specific day, departure or current availability).
 - Come with an eval harness: a hand-written golden set, retrieval metrics (recall@k, MRR), answer checks (faithfulness, citation correctness) and refusal correctness, run in CI against a quality gate.
 
 ## Rules for this repo

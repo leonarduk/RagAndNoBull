@@ -1,7 +1,8 @@
 import pytest
 
-from app.answer import ANSWERED, NOT_COVERED, REJECTED, answer_question, build_messages, check_reply
+from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, answer_question, build_messages, check_reply
 from app.cli import main
+from app.live_data import LiveDataRules
 from app.ingest import ingest_corpus
 from app.providers import FakeGenerator, HashEmbedder
 from app.rag import RetrievedChunk
@@ -93,3 +94,40 @@ def test_cli_ask(corpus, tmp_path, capsys):
     assert main(ask, generator=generator) == 1
     captured = capsys.readouterr()
     assert "cited no source" in captured.err and "Three months" not in captured.out + captured.err
+
+
+def test_refusals_happen_before_the_model_is_asked(corpus, tmp_path):
+    class CountingEmbedder(HashEmbedder):
+        queries = 0
+
+        def embed_query(self, text):
+            self.queries += 1
+            return super().embed_query(text)
+
+    embedder, generator = CountingEmbedder(), FakeGenerator(["Three [1]."])
+    rules = LiveDataRules("Ask the operator.", always=("seats left",))
+    store = SQLiteStore(":memory:", embedder.index_name)
+    ingest_corpus(corpus, store, embedder, data_root=tmp_path / "data")
+
+    def ask(question, min_score):
+        return answer_question(question, store, embedder, generator, live_data=rules, min_score=min_score)
+
+    live = ask("Any seats left on the train?", 0.0)
+    assert (live.status, live.text, live.model, embedder.queries) == (LIVE_DATA, "Ask the operator.", "", 0)
+    unrelated = ask("suitcases on the train", 1.01)
+    assert (unrelated.status, unrelated.text, unrelated.model) == (NOT_COVERED, "", "") and unrelated.chunks
+    assert generator.calls == []
+    assert ask("suitcases on the train", 0.1).status == ANSWERED
+    store.close()
+
+
+def test_cli_ask_refuses_live_data_with_the_corpus_message(corpus, tmp_path, capsys):
+    common = ["--data-root", str(tmp_path / "data"), "--embedder", "hash"]
+    assert main(["ingest", str(corpus), *common]) == 0
+    (corpus / "settings.yaml").write_text("live_data: {message: Ask the operator., always: [seats left]}\n", encoding="utf-8")
+    generator = FakeGenerator(["Three [1]."])
+    assert main(["ask", str(corpus), "Any seats left?", *common], generator=generator) == 0
+    assert "Not answered: Ask the operator." in capsys.readouterr().out and generator.calls == []
+    (corpus / "settings.yaml").write_text("live_data: {always: [seats left]}\n", encoding="utf-8")
+    assert main(["ask", str(corpus), "Any seats left?", *common], generator=generator) == 1
+    assert "needs a message" in capsys.readouterr().err

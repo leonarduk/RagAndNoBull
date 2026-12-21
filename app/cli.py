@@ -7,10 +7,11 @@ import sys
 from pathlib import Path
 from textwrap import shorten
 
-from app.answer import ANSWERED, NOT_COVERED, answer_question
+from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, answer_question
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
+from app.live_data import LiveDataError, load_live_data
 from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
@@ -74,7 +75,7 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
         if args.command == "ask":
             return _ask(corpus, args, generator)
         return _ingest(corpus, args)
-    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, StoreModelMismatch) as exc:
+    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -120,17 +121,22 @@ def open_index(store_path: Path, embedder: Embedder) -> SQLiteStore:
 
 
 def _ask(corpus: Path, args, generator: Generator | None) -> int:
+    live_data = load_live_data(corpus)
     embedder, store_path, config = embedder_and_index(corpus, args)
+    min_score = config.role("embed").min_score if config else None  # the hash embedder's scores are on another scale
     store = open_index(store_path, embedder)
     try:
         if generator is None:
             config = config or load_config(args.config)
             print(check_role(config.role("generate"), probe=True))
             generator = build_generator(config)
-        answer = answer_question(args.question, store, embedder, generator, args.k)
+        answer = answer_question(args.question, store, embedder, generator, args.k, live_data, min_score)
     finally:
         store.close()
     print()
+    if answer.status == LIVE_DATA:
+        print(f"Not answered: {answer.text}")
+        return 0
     if answer.status == NOT_COVERED:
         print("Not covered: the sources do not answer this question.")
         return 0
