@@ -13,5 +13,8 @@ A log of the choices made in this project and why. Each row should be something 
 | 2026-12-21 | Write the golden set before tuning; hold out 10-15 questions until the end | Decided | Prevents tuning to the test | |
 | | Corpus (travel sources, or public regulatory and bank disclosures) | Open | Pending the corpus test and the end-of-Week-1 decision gate | End of Week 1 |
 | | Vector store (SQLite first behind an interface, or Postgres with pgvector) | Open | | Before Session 2 |
-| | Model setup for embeddings and generation (local server or hosted API) | Open | | Before Session 2 |
+| 2026-12-21 | Model setup: named provider profiles (base URL, model, key from environment), assigned per role: embed, generate, judge. One OpenAI-compatible client covers Ollama, LM Studio and DeepSeek; Azure OpenAI and AWS Bedrock follow in Weeks 4-6 | Decided | Switch local or hosted models by configuration; the same switch pattern as in my other tooling, re-implemented here for RAG | A provider needs more than the OpenAI format |
+| 2026-12-21 | Record provider and model name on every eval row, and store the embedding model name with the index (changing it means re-indexing) | Decided | Runs are only comparable when the models are known; vectors from different embedding models cannot be compared | |
+| 2026-12-21 | Hosted APIs (including DeepSeek) are used with public documents only; real private data stays on local models | Decided | Private data must not leave the machine; a bank deployment would use an approved provider | |
+| 2026-12-21 | Keep model names in configuration, not code | Decided | Hosted model names change often | |
 | | Licence for the repo | Open | | Before the repo is promoted |
