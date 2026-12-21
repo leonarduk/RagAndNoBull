@@ -160,3 +160,14 @@ def test_reasoning_effort_is_sent_only_when_configured():
 def test_a_reply_cut_off_by_the_token_limit_is_an_error():
     with pytest.raises(ProviderError, match="ran out of tokens"):
         _generate({"choices": [{"message": {"content": "Half an ans"}, "finish_reason": "length"}]})
+
+
+def test_min_score_is_optional_and_must_be_a_number():
+    def embed_role(**extra):
+        return parse_config({"providers": {"p": {"base_url": "http://p"}},
+                             "roles": {"embed": {"provider": "p", "model": "m", **extra}}}).role("embed")
+
+    assert embed_role().min_score is None and embed_role(min_score=0).min_score == 0.0
+    for bad in ("0.65", True):
+        with pytest.raises(ConfigError, match="min_score must be a number"):
+            embed_role(min_score=bad)

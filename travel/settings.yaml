@@ -1,0 +1,51 @@
+# Settings for the travel corpus. Matching ignores case, uses whole words and allows a plural s.
+live_data:
+  message: >-
+    This depends on live information, such as a price, timetable or conditions on a specific day, which stored
+    documents cannot give. Check the train operator or a booking site for tickets and times, and current official
+    sources for travel conditions.
+  always:              # live in any question
+    - exchange rate
+    - weather forecast
+    - cheapest ticket
+    - cheapest train
+    - seats left
+    - seats available
+    - tickets left
+    - tickets available
+    - next train
+    - next bus
+    - next flight
+    - flight delayed
+  with_specific_time:  # live only next to a day, date or time
+    - price
+    - cost
+    - fare
+    - ticket
+    - how much is
+    - what time
+    - when does
+    - first train
+    - last train
+    - timetable
+    - available
+    - book
+    - weather
+    - wildfire
+    - flood
+    - warning
+    - strike
+    - queue
+    - running
+    - open
+    - closed
+  unless:              # the question is about a rule after all
+    - compensation
+    - refund
+    - claim
+    - rights           # not "right", which would match "right now"
+    - luggage
+    - bag
+    - suitcase
+    - passport
+    - visa

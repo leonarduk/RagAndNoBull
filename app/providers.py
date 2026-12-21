@@ -59,6 +59,7 @@ class RoleAssignment:
     model: str
     document_prefix: str = ""  # embed role only: some models expect a task prefix on each text
     query_prefix: str = ""
+    min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
 
     def describe(self) -> str:
@@ -79,6 +80,14 @@ class Config:
         if name not in self.roles:
             raise ConfigError(f"no provider assigned to role '{name}'")
         return self.roles[name]
+
+
+def _optional_number(role: str, key: str, value: object) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"role '{role}': {key} must be a number, not {value!r}")
+    return float(value)
 
 
 def parse_config(data: dict) -> Config:
@@ -108,6 +117,7 @@ def parse_config(data: dict) -> Config:
             str(model),
             document_prefix=str(spec.get("document_prefix") or ""),
             query_prefix=str(spec.get("query_prefix") or ""),
+            min_score=_optional_number(role, "min_score", spec.get("min_score")),
             reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
     chunking = data.get("chunking") or {}

@@ -10,12 +10,14 @@ import re
 from dataclasses import dataclass, field
 from typing import Sequence
 
+from app.live_data import LiveDataRules
 from app.providers import Embedder, Generator
 from app.rag import RetrievedChunk, retrieve
 from app.store import Store
 
 ANSWERED = "answered"
-NOT_COVERED = "not_covered"  # the model says the sources do not contain the answer
+LIVE_DATA = "live_data"  # refused before searching: no stored document can answer it
+NOT_COVERED = "not_covered"  # no source is close enough, or the model says they do not contain the answer
 REJECTED = "rejected"  # the model replied, but without citing its sources properly
 
 NOT_COVERED_MARKER = "NOT_COVERED"
@@ -41,8 +43,8 @@ class Citation:
 @dataclass(frozen=True)
 class Answer:
     status: str
-    text: str  # the model's answer; empty when not covered
-    model: str
+    text: str  # the model's answer, or where to look instead for live data; empty when not covered
+    model: str  # empty when the model was not asked
     citations: list[Citation] = field(default_factory=list)  # cited sources only, in number order
     chunks: list[RetrievedChunk] = field(default_factory=list)  # everything the model was given
     problem: str = ""  # why a reply was rejected
@@ -58,8 +60,24 @@ def build_messages(question: str, chunks: Sequence[RetrievedChunk]) -> list[dict
     ]
 
 
-def answer_question(question: str, store: Store, embedder: Embedder, generator: Generator, k: int = 10) -> Answer:
+def answer_question(
+    question: str,
+    store: Store,
+    embedder: Embedder,
+    generator: Generator,
+    k: int = 10,
+    live_data: LiveDataRules | None = None,
+    min_score: float | None = None,
+) -> Answer:
+    """Answer from the k closest chunks, or refuse: live data first, then no relevant source, then the model's own reply.
+
+    min_score is the lowest score the best chunk may have. It only makes sense for one embedding model.
+    """
+    if live_data and live_data.matches(question):
+        return Answer(LIVE_DATA, live_data.message, "")
     chunks = retrieve(question, store, embedder, k)
+    if min_score is not None and (not chunks or chunks[0].score < min_score):
+        return Answer(NOT_COVERED, "", "", chunks=chunks)
     reply = generator.generate(build_messages(question, chunks))
     return check_reply(reply, chunks, generator.model_name)
 

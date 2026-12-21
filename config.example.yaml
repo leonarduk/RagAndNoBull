@@ -13,6 +13,7 @@ roles:                               # role -> provider profile and model; model
     model: nomic-embed-text
     document_prefix: "search_document: "   # what nomic-embed-text expects; remove both for models without prefixes
     query_prefix: "search_query: "
+    min_score: 0.65   # ask treats a lower best match as not covered; set for this model, so measure again for another
   generate:
     provider: ollama
     model: qwen3.5:9b

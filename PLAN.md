@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (111 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers are built; the refusal layers and their eval are not, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (134 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers and refusal layers are built; the refusal eval is not, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -34,6 +34,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Top-k retrieval and the `search` command (Session 3) | Complete | `app/rag.py`, 7 tests |
 | Retrieval eval: recall@k and MRR (Session 3) | Complete | `evals/`, 8 tests; scores verified questions only |
 | Cited answers and the `ask` command (Session 4) | Complete | `app/answer.py`, 12 tests; tried by hand on all 25 questions, not yet scored |
+| Refusal layers (Session 4) | Complete | `app/live_data.py`, `travel/settings.yaml` and the cut-off in `app/answer.py`; tried by hand, not yet scored |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Cited answers, refusal layers, refusal eval (Session 4) | Not started |  |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
@@ -59,14 +60,14 @@ Seven hard rules bind every change; the design decisions below are already made,
 - **Hardware:** 32 GB RAM, 8 GB VRAM. Run a 4-bit 7-9B generator on the GPU, embeddings on the CPU, and a hosted judge on public data only.
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
-- **Answers:** every answer cites its sources with the retrieval date. A question the sources cannot support gets a refusal. Live-data questions (prices, availability, a specific day’s timetable) are never answered from documents.
+- **Answers:** every answer cites its sources with the retrieval date. A question the sources cannot support gets a refusal. Live-data questions (rule 8) are never answered from documents.
 - **Traceability:** store the embedding model name with the index (changing it means re-indexing), and log the provider and model on every eval run and results row.
 - **Dependencies:** numpy and PyYAML at runtime, pypdf optional for PDF sources, pytest for tests. HTTP and HTML conversion use the standard library. Config is YAML: `config.example.yaml` is committed, `config.yaml` is git-ignored.
 - **Licence:** PolyForm Noncommercial 1.0.0. Do not change it or add code copied from other projects without checking compatibility.
 
 ## Repo layout
 
-Thirteen modules in `app/` are built, plus the retrieval eval in `evals/`; the refusal layers, answer evals and pgvector are still planned.
+Fourteen modules in `app/` are built, plus the retrieval eval in `evals/`; answer and refusal evals and pgvector are still planned.
 
 **Built**
 
@@ -81,22 +82,21 @@ Thirteen modules in `app/` are built, plus the retrieval eval in `evals/`; the r
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
 | `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
+| `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
 | `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search` and `ask`, each followed by `<corpus>` (then the question for `search` and `ask`) |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 111 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 134 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
 
-- In or beside `app/answer.py`: the live-data check and relevance threshold (Session 4).
 - API endpoint `/ask` (Session 4).
 - In `evals/`: refusal and answer metrics, and the paired comparison of two runs (Session 4 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
-- A configurable live-data word list in `travel/` settings (Session 4).
 - A `.github/` workflow running the eval subset and the quality gate (Week 3).
 
 ## Eval design rules
@@ -110,7 +110,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 5. **Define a retrieval hit by passage, not chunk id.** A passage is found at rank r when the top r chunks from one accepted source together cover all of it, ignoring whitespace. Part of a passage is not a hit. Multi-passage questions list every passage needed, and a fact stated on several pages lists every accepted source. When chunk sizes differ, compare at a fixed context budget (total characters retrieved), not a fixed k, because five large chunks carry more text than five small ones.
 6. **Measure false refusals.** Report refusal precision and recall, and the share of answerable questions wrongly refused. A system that refuses everything must not score well.
 7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q16 and Q19), not only obvious live-data prompts.
-8. **Define live data narrowly (proposed).** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused. `AGENTS.md` and `DECISIONS.md` currently say "prices" without this distinction; update them together if the owner agrees.
+8. **Define live data narrowly.** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused.
 9. **Check the judge.** Keep the judge in a different model family from the generator, as the example config already does. Hand-check at least 30 judged answers (proposed), including ones the judge failed, and report agreement as a count with an interval.
 10. **Pin the embedding model for the Week 2 experiments.** Changing it is an experiment of its own and needs a full re-index.
 11. **Log tokens and latency from the first run that calls a model,** with a price table in configuration.
@@ -147,8 +147,8 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 ### Session 4: cited answers and refusals (about 2.5-3 hours), in progress
 
 1. **Done:** `ask` command and answer function: numbered sources, \[1\]-style citations with title, URL, retrieval date, licence and snippet, and an exact not-covered marker. In a hand-read trial with `qwen3.5:9b`, the marker alone declined Q10, Q19, Q24 and Q25 but not Q16, and wrongly declined Q20 (not yet verified). Q14 left out the residence-document condition. `gemma3:4b` was worse: it answered Q16, Q19 and Q24 with irrelevant facts and cited a wrong source for Q4. The citation check cannot catch that. Asked “Do I need a visa for Spain?” without a nationality, `qwen3.5:9b` wrongly extended the British 90-day rule to all “other nationals”: the FCDO chunk does not say it is for British citizens. Add this as a golden question.
-2. Refusal layers, in the order they run: the live-data check (before retrieval, configured per corpus, following rule 8), then a relevance score threshold (no relevant chunks means no model call), then the model’s not-covered marker. A word list alone is unlikely to separate Q23 from Q24, so record where it fails. Do not rely on the score threshold: in a debug run with `nomic-embed-text`, some unanswerable questions had higher top scores than some answerable ones, so no single cut-off separated them. Commit: “add refusal layers: live-data guard, score threshold, not-covered marker”.
-   When sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
+2. **Done:** refusal layers: the live-data check, a relevance cut-off (`min_score`, 0.65 for `nomic-embed-text`), then the model’s not-covered marker. In a hand trial the word check refused Q10, Q24 and Q25 and no answerable golden question, and got 27 of 28 other questions right after one bug fix; it missed “Is my flight to Faro delayed?”, which the model then declined. Still wrong: Q16 is answered “No”, Q20 is declined, and a question about Eurostar luggage gets an explanation with citations instead of “not covered”.
+   **Still to do:** when sources conflict, official ones take precedence over Wikivoyage and the answer says so. Add a golden question for the Portugal passport-validity conflict.
 3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
 5. Refusal eval, including false refusals (rule 6), over verified rows. Commit: “add refusal eval”.
@@ -239,7 +239,7 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look), decide Q9, and check the five unanswerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
-4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
+4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
 6. Agent, when asked: build Session 4 (cited answers, refusals).
 7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.

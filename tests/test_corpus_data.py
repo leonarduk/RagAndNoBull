@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.golden import load_golden, parse_passages
+from app.live_data import load_live_data
 from app.sources import load_sources
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,3 +45,12 @@ def test_golden_passages_match_answerability_and_licences(corpus):
             assert passage.source_id in named, f"golden row {row['id']} quotes a source it does not name"
             if entries[passage.source_id].licence.startswith("None stated"):
                 assert passage.sha256, f"golden row {row['id']} copies text from {passage.source_id}, which has no licence"
+
+
+@pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
+def test_live_data_settings_do_not_refuse_answerable_golden_questions(corpus):
+    rules = load_live_data(corpus)
+    if rules is None or not (corpus / "golden.csv").exists():
+        pytest.skip("no live-data settings or golden set")
+    refused = [row["id"] for row in load_golden(corpus) if row["answerable"] == "yes" and rules.matches(row["question"])]
+    assert refused == []
