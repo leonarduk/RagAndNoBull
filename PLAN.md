@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (70 offline tests pass on Windows), and all 15 sources download and convert. Retrieval onward is not started, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (82 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval onward is not started, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, all `verified=no`, none held out yet |
+| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, all `verified=no`, none held out yet; passages drafted for the 19 answerable ones |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -75,10 +75,11 @@ Ten modules in `app/` are built; retrieval, the answer layer, the eval runner an
 | `app/sources.py` | Loads and validates `<corpus>/sources.yaml`; `corpus_raw_dir` gives `data/<corpus>/raw` |
 | `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present; `--refresh` or a changed URL archives the old copy under `raw/history/` |
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
+| `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]` and `ingest`, each followed by `<corpus>` |
-| `tests/` | 70 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden` and `ingest`, each followed by `<corpus>` |
+| `tests/` | 82 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
@@ -133,7 +134,7 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 
 ### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), not started
 
-1. Owner: verify about 15 answerable questions against the snapshot. Add an `expected_snippet` column holding the exact passage or passages. Commit: “add golden set v0 with labelled passages”.
+1. Owner: verify about 15 answerable questions. The `expected_snippet` passages are drafted; run `python -m app golden travel`, check each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
 2. Top-k retrieval returning scores and source metadata. Commit: “add top-k retrieval”.
 3. Eval script: recall@k and MRR, using the hit definition in rule 5. Commit: “add retrieval eval: recall@k and mrr”.
 4. Run the retrieval-only baseline with one command and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
@@ -208,7 +209,7 @@ The travel corpus has 15 listed sources and 25 drafted questions; none of the qu
 - EU rail passenger rights: Your Europe rail page and rail FAQ. Likely CC BY 4.0, each page’s legal notice still to confirm.
 - Mixed EU and UK passport groups: Your Europe pages for EU nationals and non-EU family members, a Commission EES exemption page dated 27 July 2026 (may be superseded; stale-risk), and GOV.UK EES guidance.
 
-**Golden set** (`travel/golden.csv`; columns `id, question, type, expected_source, expected_answer_notes, answerable, verified, held_out`)
+**Golden set** (`travel/golden.csv`; columns `id, question, type, expected_source, expected_answer_notes, answerable, verified, held_out, expected_snippet`)
 
 | Type | Now | Plan target (of about 50) |
 | --- | --- | --- |
@@ -221,7 +222,7 @@ The travel corpus has 15 listed sources and 25 drafted questions; none of the qu
 - **Answerability:** 19 answerable, 5 not answerable (live-data questions, plus questions whose pages are silent), 1 unclear (Q9).
 - **Deliberate cases:** Q19 (Portugal cash declaration) is `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q22 (ETIAS) is answered by the GOV.UK EES guidance, not the Portugal page. Q13 and Q14 test conditional answers for mixed UK and EU families, and Q16 is not covered. Q10, Q24 and Q25 must be refused as live data.
 - **Known unknowns:** Q5’s limit is ambiguous on the Renfe page itself (“the sum of the three does not exceed 25 kg or 290 cm”). Q23’s answer (the 18 December 2026 EES update) holds only for the current snapshot.
-- **Not yet done:** an `expected_snippet` column, the exact answering passage for each answerable question. The held-out column is empty: fill it from new, unused questions as rule 4 describes, and do not tune on them.
+- **Passages:** `expected_snippet` holds the exact answering text for each answerable question (format in `app/golden.py`). Renfe states no reuse terms, so its passages are recorded as positions and hashes, not text. Positions depend on the page conversion, so rerun `golden` after changing `app/documents.py`. The held-out column is empty: fill it from new, unused questions as rule 4 describes, and do not tune on them.
 - **Provenance warning:** the draft answers came from page summaries, not verbatim text, so each must be checked by hand against its page. A test (`tests/test_corpus_data.py`) checks that every cited source id exists.
 
 ## Open items, risks and commands
@@ -256,6 +257,7 @@ ollama pull nomic-embed-text      # or any embedding model named in config.yaml
 cp config.example.yaml config.yaml
 python -m app fetch travel        # download sources; writes data/travel/raw (git-ignored)
 python -m app snapshot travel     # record checksums in travel/snapshot.json; --check compares
+python -m app golden travel       # check golden passages; writes data/travel/golden-check.md
 python -m app ingest travel       # chunk, embed, store; logs provider and model
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
