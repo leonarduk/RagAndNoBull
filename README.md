@@ -12,7 +12,7 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 
 ## Rules for this repo
 
-- Public sources only. Each source is listed in `sources.yaml` with its licence and retrieval date.
+- Public sources only. Each source is listed in the corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date.
 - Documents are not committed unless their licence allows redistribution; the repo holds URLs and a download script instead.
 - No personal data, private documents or API keys, ever.
 - The model layer sits behind a small provider interface, so local models, hosted APIs and cloud providers can be swapped by configuration.

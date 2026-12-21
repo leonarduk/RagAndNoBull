@@ -11,7 +11,7 @@ Status: early. Today the repo holds the README, licence, decisions log and `.git
 ## Hard rules
 
 - **The repo is public and its history is permanent.** Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
-- **Public sources only.** Every source is listed in `sources.yaml` with its licence and retrieval date. Commit URLs and a download script, not documents, unless the licence allows redistribution.
+- **Public sources only.** Every source is listed in its corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date. Commit URLs and a download script, not documents, unless the licence allows redistribution.
 - **Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only.** Real private data stays on local models.
 - **Do not push without an explicit instruction from the owner.** Commit locally when asked, then wait.
 - **Do not add a dependency, framework or feature outside the plan** without asking. Hand-roll first; compare frameworks later.
@@ -31,12 +31,15 @@ Full list and reasons are in `DECISIONS.md`. In short:
 ## Planned layout
 
 ```
-app/            config, providers, chunking, store, ingest, rag, API, CLI
-evals/          eval runner, golden sets (one file per corpus), output (git-ignored)
-tests/          offline unit tests, plus database tests marked as needing a service
-sources.yaml    corpus sources with licence and retrieval date
-DECISIONS.md    decisions log: add a row when a choice is made
+app/                  generic pipeline: config, providers, chunking, store, ingest, rag, API, CLI
+evals/                generic eval runner and output (git-ignored)
+tests/                offline unit tests, plus database tests marked as needing a service
+travel/               first corpus (sub-project): sources.yaml, golden set, corpus settings
+<corpus>/             any later corpus follows the same layout
+DECISIONS.md          decisions log: add a row when a choice is made
 ```
+
+Each corpus is a sub-project in its own top-level folder. It holds its `sources.yaml`, its golden set and its corpus-specific settings (such as the live-data word list). Code in `app/` and `evals/` must not depend on any one corpus. A new corpus should need a new folder and no code changes.
 
 ## Working conventions
 
