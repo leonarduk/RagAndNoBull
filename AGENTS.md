@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repository. This is the single source of truth; `CLAUDE.md` imports it. Read `README.md` for the project goal and `DECISIONS.md` for the choices already made and why.
+Guidance for AI coding agents working in this repository. This is the single source of truth; `CLAUDE.md` imports it. Read `README.md` for the project goal, `DECISIONS.md` for the choices already made and why, and `PLAN.md` for the full plan and what is built.
 
 ## What this is
 
