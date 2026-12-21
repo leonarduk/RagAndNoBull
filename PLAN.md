@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, all `verified=no`, none held out yet; passages drafted for the 19 answerable ones |
+| Golden set v0 `travel/golden.csv` | Needs owner check | 25 questions, 15 verified by the owner; Q7, Q14, Q20 and Q21 are answerable but not verified; none held out yet |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -137,7 +137,7 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 
 ### Session 3: verified questions and retrieval baseline (about 2.5-3 hours), in progress
 
-1. Owner: verify about 15 answerable questions. The `expected_snippet` passages are drafted; run `python -m app golden travel`, check each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
+1. **Done:** the owner verified 15 answerable questions. To check more, run `python -m app golden travel`, compare each question, answer and passage in `data/travel/golden-check.md`, and set `verified` to `yes` in `travel/golden.csv`.
 2. **Done:** top-k retrieval returning scores and source metadata.
 3. **Done:** retrieval eval with recall@k and MRR, using the hit definition in rule 5.
 4. Once the questions are verified, run the retrieval-only baseline with `python -m evals travel` and record run 0 in the README, even if poor. Commit: “record retrieval baseline (run 0)”.
@@ -202,7 +202,7 @@ Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock po
 
 ## Corpus and golden set
 
-The travel corpus has 15 listed sources and 25 drafted questions; none of the questions is verified, so no score computed from them is trustworthy yet.
+The travel corpus has 15 listed sources and 25 drafted questions; the owner has verified 15 of the 19 answerable ones, and only those are scored.
 
 **Sources** (`travel/sources.yaml`; documents are never committed, only URLs; the retrieval date is written by `fetch`)
 
@@ -235,7 +235,7 @@ Eight items are open; the first four are the owner’s and block a trustworthy b
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the golden answers, starting with about 15 answerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+2. Owner: verify the remaining golden answers (Q7, Q14, Q20 and Q21 need the closest look), decide Q9, and check the five unanswerable ones. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Session 3: once about 15 questions are verified, run the baseline and record run 0.
 4. Owner: approve or change the proposed values in rules 8 and 9 (live-data definition, 30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Session 4: the rule for conflicting sources.
