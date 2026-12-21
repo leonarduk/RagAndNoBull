@@ -81,6 +81,7 @@ Ten modules in `app/` are built; retrieval, the answer layer, the eval runner an
 | `tests/` | 70 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (25 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
+| `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
 
@@ -89,7 +90,7 @@ Ten modules in `app/` are built; retrieval, the answer layer, the eval runner an
 - `evals/`: runner, metrics, results output, git-ignored (Session 3 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A configurable live-data word list in `travel/` settings (Session 4).
-- `.github/` workflow running the eval subset and the quality gate (Week 3).
+- A `.github/` workflow running the eval subset and the quality gate (Week 3).
 
 ## Eval design rules
 
