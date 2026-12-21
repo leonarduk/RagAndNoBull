@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository. This is the single sou
 
 RagAndNoBull is a RAG service that cites its sources, refuses what they can't support, and measures its own accuracy. It is a public portfolio repo, so the commit history is read by reviewers. The evals are the point of the project, not the pipeline.
 
-Status: early. Built so far: provider interface, chunking, document conversion, downloader, SQLite store, the ingestion pipeline and the snapshot manifest, golden-set passage checks, top-k retrieval (`python -m app fetch|snapshot|golden|ingest|search <corpus>`) and the retrieval eval (`python -m evals <corpus>`), with offline tests (`pip install -e '.[test]'`, then `pytest`). Not built yet: answers and refusals, their evals, pgvector. The layout below is the plan, so check the tree before assuming a file is there.
+Status: early. Built so far: provider interface, chunking, document conversion, downloader, SQLite store, the ingestion pipeline and the snapshot manifest, golden-set passage checks, top-k retrieval, cited answers (`python -m app fetch|snapshot|golden|ingest|search|ask <corpus>`) and the retrieval eval (`python -m evals <corpus>`), with offline tests (`pip install -e '.[test]'`, then `pytest`). Not built yet: refusal layers, answer and refusal evals, pgvector. The layout below is the plan, so check the tree before assuming a file is there.
 
 ## Hard rules
 

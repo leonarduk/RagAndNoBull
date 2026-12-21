@@ -1,4 +1,5 @@
-"""Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question>."""
+"""Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
+ask <corpus> <question>."""
 from __future__ import annotations
 
 import argparse
@@ -6,10 +7,11 @@ import sys
 from pathlib import Path
 from textwrap import shorten
 
+from app.answer import ANSWERED, NOT_COVERED, answer_question
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
-from app.providers import Config, ConfigError, Embedder, HashEmbedder, ProviderError, build_embedder, check_role, load_config
+from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
 from app.sources import corpus_raw_dir, load_sources
@@ -44,10 +46,18 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--data-root", default="data")
     search.add_argument("--embedder", choices=["configured", "hash"], default="configured",
                         help="must match the embedder the index was built with")
+    ask = sub.add_parser("ask", help="answer a question from the indexed sources, with citations")
+    ask.add_argument("corpus")
+    ask.add_argument("question")
+    ask.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
+    ask.add_argument("--config", default="config.yaml")
+    ask.add_argument("--data-root", default="data")
+    ask.add_argument("--embedder", choices=["configured", "hash"], default="configured",
+                     help="must match the embedder the index was built with")
     return parser
 
 
-def main(argv: list[str] | None = None, opener: Opener | None = None) -> int:
+def main(argv: list[str] | None = None, opener: Opener | None = None, generator: Generator | None = None) -> int:
     args = _parser().parse_args(argv)
     corpus = Path(args.corpus)
     try:
@@ -61,6 +71,8 @@ def main(argv: list[str] | None = None, opener: Opener | None = None) -> int:
             return _golden(corpus, args)
         if args.command == "search":
             return _search(corpus, args)
+        if args.command == "ask":
+            return _ask(corpus, args, generator)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -101,11 +113,42 @@ def embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path, Config | Non
     return build_embedder(config), Path(config.store_path.format(corpus=corpus.name)), config
 
 
-def _search(corpus: Path, args) -> int:
-    embedder, store_path, _ = embedder_and_index(corpus, args)
+def open_index(store_path: Path, embedder: Embedder) -> SQLiteStore:
     if not store_path.exists():
         raise RetrievalError(f"{store_path} not found: run ingest first")
-    store = SQLiteStore(store_path, embedder.index_name)
+    return SQLiteStore(store_path, embedder.index_name)
+
+
+def _ask(corpus: Path, args, generator: Generator | None) -> int:
+    embedder, store_path, config = embedder_and_index(corpus, args)
+    store = open_index(store_path, embedder)
+    try:
+        if generator is None:
+            config = config or load_config(args.config)
+            print(check_role(config.role("generate"), probe=True))
+            generator = build_generator(config)
+        answer = answer_question(args.question, store, embedder, generator, args.k)
+    finally:
+        store.close()
+    print()
+    if answer.status == NOT_COVERED:
+        print("Not covered: the sources do not answer this question.")
+        return 0
+    if answer.status != ANSWERED:
+        print(f"No supported answer: {answer.problem}.", file=sys.stderr)
+        return 1
+    print(answer.text + "\n\nSources:")
+    for citation in answer.citations:
+        chunk = citation.chunk
+        print(f"[{citation.number}] {chunk.title} (retrieved {chunk.retrieved_on}, {chunk.licence})")
+        print(f"    {chunk.url}")
+        print("    " + shorten(chunk.text, width=200, placeholder=" ..."))
+    return 0
+
+
+def _search(corpus: Path, args) -> int:
+    embedder, store_path, _ = embedder_and_index(corpus, args)
+    store = open_index(store_path, embedder)
     try:
         results = retrieve(args.question, store, embedder, args.k)
     finally:

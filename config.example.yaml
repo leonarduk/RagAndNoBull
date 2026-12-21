@@ -13,7 +13,10 @@ roles:                               # role -> provider profile and model; model
     model: nomic-embed-text
     document_prefix: "search_document: "   # what nomic-embed-text expects; remove both for models without prefixes
     query_prefix: "search_query: "
-  generate: { provider: ollama,   model: qwen2.5:7b-instruct }
+  generate:
+    provider: ollama
+    model: qwen3.5:9b
+    reasoning_effort: none   # this model can use up its context thinking and return nothing; remove for models that reject the setting
   judge:    { provider: deepseek, model: deepseek-flash }  # model names change often: check the provider docs
 chunking:
   size: 800
