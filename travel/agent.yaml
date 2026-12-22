@@ -1,0 +1,51 @@
+# The trip check (python -m app agent travel). The code in app/ knows nothing about travel: what to ask for, and what
+# must always be looked up, is set here.
+job: a trip check for one train journey on one date
+title: "Trip check: {origin} to {destination}, {date}"
+file: "{date}-{origin}-{destination}"
+
+# type is text, date, time or list. The person is asked about a required field that is missing.
+fields:
+  origin:
+    type: text
+    required: true
+    description: City the train leaves from, in English
+    ask: Where does the train leave from?
+  destination:
+    type: text
+    required: true
+    description: City the train goes to, in English
+    ask: Where are you going?
+  date:
+    type: date
+    required: true
+    description: Day of travel
+    ask: Which day do you travel? Please give the date, such as 11 January 2030.
+  after:
+    type: time
+    description: Earliest departure time, only if the request gives one
+  passports:
+    type: list
+    description: Country of each kind of passport, such as UK, only if the request says so
+  luggage:
+    type: text
+    description: What the travellers carry, such as "1 large suitcase each" or "a bicycle", only if the request says so
+
+# What leaves this computer. Lookups other than questions to the stored documents may only use values from the form.
+sent_outside: "The names {origin} and {destination} may be sent to Open-Meteo, for the weather."
+
+# Lookups that are always done. Any that the model did not choose are added. A question counts as chosen when the model
+# asked one containing a covered_by word.
+checks:
+  - tool: train_times
+    inputs: {origin: "{origin}", destination: "{destination}", date: "{date}", after: "{after}"}
+  - tool: weather_forecast
+    inputs: {place: "{destination}", date: "{date}"}
+  - tool: ask_documents
+    when: luggage
+    inputs: {question: "What are the size and weight limits for luggage on trains in Spain?"}
+    covered_by: [luggage, baggage, bag, suitcase, bicycle, bike]
+  - tool: ask_documents
+    each: passports
+    inputs: {question: "What should a traveller with a {passports} passport check about their passport before visiting Spain?"}
+    covered_by: [passport, visa, entry]
