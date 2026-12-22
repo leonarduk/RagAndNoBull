@@ -17,6 +17,7 @@ from app.cli import main
 from app.live import Download, LookupFailed
 from app.providers import ProviderError
 from app.train_times import TimetableSource, TrainTimes
+from app.weather import Weather, WeatherSource
 from gtfs_sample import make_zip
 
 SOURCE = TimetableSource(name="Sample trains", page="https://example.test/data", download="https://example.test/t.zip",
@@ -28,7 +29,7 @@ def no_documents():
     raise AssertionError("the documents must not be opened for a train lookup")
 
 
-def session(tmp_path, *calls, body=None, documents=no_documents):
+def session(tmp_path, *calls, body=None, documents=no_documents, weather=None):
     """List the tools, make the calls through a real client, and return (tools, results)."""
     def downloader(url):
         if isinstance(body, Exception):
@@ -38,7 +39,7 @@ def session(tmp_path, *calls, body=None, documents=no_documents):
     trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.timezone.utc))
 
     async def run():
-        async with Client(build_server(trains, documents)) as client:
+        async with Client(build_server(trains, documents, weather)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             return tools, [await client.call_tool(name, arguments) for name, arguments in calls]
 
@@ -52,6 +53,20 @@ def test_only_the_two_read_only_tools_are_offered(tmp_path):
     assert set(tools["train_times"].input_schema["required"]) == {"origin", "destination", "date"}
     assert "do not estimate it: fares; seats" in tools["train_times"].description
     assert "Sample trains" in tools["train_times"].description
+
+
+def test_weather_is_offered_only_when_the_corpus_has_it(tmp_path):
+    def broken(url):
+        raise LookupFailed("secret-internal-host")
+
+    source = WeatherSource(name="Sample weather", page="p", forecast="https://a.test", places="https://b.test", licence="l",
+                           credit="c", countries=("ES",), not_included=("official warnings",))
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    tools, [result] = session(tmp_path, ("weather_forecast", {"place": "Alba", "date": today}),
+                              weather=Weather(source, "Check official sources.", broken))
+    assert set(tools) == {"train_times", "ask_documents", "weather_forecast"}
+    assert tools["weather_forecast"].annotations.read_only_hint and "official warnings" in tools["weather_forecast"].description
+    assert result.is_error and "Check official sources." in result.content[0].text and "secret" not in result.content[0].text
 
 
 def test_train_times_returns_the_same_data_as_text_and_json(tmp_path):

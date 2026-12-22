@@ -22,6 +22,7 @@ from app.rag import RetrievalError, retrieve
 from app.sources import community_ids, corpus_raw_dir, load_sources
 from app.store import SQLiteStore, StoreModelMismatch
 from app.train_times import TrainTimes, load_timetable_source
+from app.weather import Weather, load_weather_source
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -58,7 +59,7 @@ def _parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="answer questions over HTTP, on this computer only: POST /ask")
     serve.add_argument("corpus")
     serve.add_argument("--port", type=int, default=8000)
-    mcp = sub.add_parser("mcp", help="offer live train times and cited answers to an AI assistant, over stdin and stdout")
+    mcp = sub.add_parser("mcp", help="offer live train times, weather and cited answers to an AI assistant, over stdin and stdout")
     mcp.add_argument("corpus")
     for command in (ask, serve, mcp):
         command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
@@ -185,15 +186,16 @@ def _mcp(corpus: Path, args, generator: Generator | None) -> int:
         print(f"error: the MCP server needs its optional packages (pip install -e '.[mcp]'): {exc}", file=sys.stderr)
         return 1
     live_data = load_live_data(corpus)
-    trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live",
-                        live_data.message if live_data else "Check the operator's website.")
+    message = live_data.message if live_data else "Check the operator's website."
+    trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live", message)
+    weather_source = load_weather_source(corpus)
 
     def open_documents() -> Callable[[str], Answer]:
         """Called on the first question, so train times work without the index and models."""
         with contextlib.redirect_stdout(sys.stderr):  # stdout belongs to the protocol
             return build_ask(corpus, args, generator)
 
-    build_server(trains, open_documents).run()
+    build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None).run()
     return 0
 
 
