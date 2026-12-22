@@ -12,12 +12,12 @@ from typing import Sequence
 from app.documents import read_document
 from app.fetch import read_meta
 from app.golden import Passage, parse_passages
-from app.providers import Embedder
-from app.rag import RetrievedChunk, retrieve
+from app.providers import Embedder, Reranker
+from app.rag import RetrievedChunk, depth, rerank, retrieve
 from app.snapshot import check_manifest
 from app.sources import corpus_raw_dir
 from app.store import Store
-from evals.common import EvalError, check_index, file_hash, select_rows, wilson  # EvalError and wilson: also imported from here
+from evals.common import EvalError, check_index, describe_search, file_hash, select_rows, wilson  # EvalError and wilson: also imported from here
 
 Span = tuple[str, int, int]  # source_id, start, end
 
@@ -82,6 +82,7 @@ def evaluate(
     include_unverified: bool = False,
     budgets: Sequence[int] = (),
     hybrid: bool = False,
+    reranker: Reranker | None = None,
 ) -> tuple[dict, list[QuestionResult]]:
     """Run every eligible golden question. Returns the summary and the result for each question.
 
@@ -99,13 +100,13 @@ def evaluate(
 
     raw_dir = corpus_raw_dir(corpus_dir, data_root)
     documents = {s["id"]: read_document(raw_dir / read_meta(raw_dir, s["id"])["file"]).text for s in manifest["sources"]}
-    results = [_run(row, documents, store, embedder, ks[-1], hybrid) for row in rows]
+    results = [_run(row, documents, store, embedder, ks[-1], hybrid, reranker) for row in rows]
     summary = {
         "corpus": corpus_dir.name,
         "snapshot": manifest["snapshot"],
         "golden_sha256": file_hash(corpus_dir / "golden.csv"),
         "embedding_model": embedder.index_name,
-        "search": "hybrid" if hybrid else "vector",
+        "search": describe_search(hybrid, reranker),
         "chunks_in_index": store.count(),
         "publishable": all(result.verified for result in results),
         "unverified_skipped": skipped,
@@ -146,11 +147,13 @@ def summarise(results: Sequence[QuestionResult], ks: Sequence[int], budgets: Seq
     }
 
 
-def _run(row: dict, documents: dict[str, str], store: Store, embedder: Embedder, depth: int, hybrid: bool) -> QuestionResult:
+def _run(row: dict, documents: dict[str, str], store: Store, embedder: Embedder, k: int, hybrid: bool,
+         reranker: Reranker | None) -> QuestionResult:
     needed = parse_passages(row["expected_snippet"])
     if not needed:
         raise EvalError(f"Q{row['id']} is answerable but has no expected passage")
-    chunks = retrieve(row["question"], store, embedder, depth, hybrid=hybrid)
+    found = retrieve(row["question"], store, embedder, depth(k, reranker), hybrid=hybrid)
+    chunks = rerank(row["question"], found, reranker, k)
     for chunk in chunks:
         if documents[chunk.source_id][chunk.start : chunk.end] != chunk.text:
             raise EvalError(f"the index does not match the converted text of {chunk.source_id}: run ingest again")

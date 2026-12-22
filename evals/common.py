@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 from app.golden import load_golden
+from app.providers import Reranker
 from app.store import Store
 
 
@@ -22,6 +23,12 @@ def select_rows(corpus_dir: Path, answerable: set[str], include_unverified: bool
         raise EvalError(f"no verified{kind} questions in {corpus_dir / 'golden.csv'} "
                         f"({len(rows)} unverified; --include-unverified runs them for debugging)")
     return chosen, len(rows) - len(chosen)
+
+
+def describe_search(hybrid: bool, reranker: Reranker | None) -> str:
+    """How the chunks were found, for the saved results."""
+    kind = "hybrid" if hybrid else "vector"
+    return f"{kind}, top {reranker.candidates} reranked by {reranker.model_name}" if reranker else kind
 
 
 def file_hash(path: Path) -> str:

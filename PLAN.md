@@ -43,7 +43,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Answer eval and its first run (Week 2) | Provisional | `evals/answers.py`; `README.md`: 20/29 correct and 20/30 fully supported, by the judge's marking. No person has checked the verdicts (rule 9) |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
-| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default |
+| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default |
 | pgvector store, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -81,14 +81,14 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 
 | Path | Responsibility |
 | --- | --- |
-| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
+| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, a client for a local rerank server, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
 | `app/chunking.py` | `chunk_text(text, size=800, overlap=100)`: windows snapped to whitespace, with offsets |
 | `app/documents.py` | HTML to text (headings as `#`, list items as ` -  `, table cells joined by `\|`), PDF via optional pypdf, plain text |
 | `app/sources.py` | Loads and validates `<corpus>/sources.yaml`; `corpus_raw_dir` gives `data/<corpus>/raw` |
 | `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present; `--refresh` or a changed URL archives the old copy under `raw/history/` |
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
-| `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
+| `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details; `rerank` puts them in a rerank model's order when `search: rerank` is set |
 | `app/keywords.py` | BM25 keyword scores and reciprocal rank fusion, used by `retrieve` when `search: hybrid` is on |
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
@@ -194,7 +194,7 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - Swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design. Cut this second.
 - Cut order if time runs short: pgvector, then the swap test, then the reranker. Protect the verified golden set, the baseline and the intervals first.
 - Hybrid keyword retrieval and a reranker may need a dependency or a hand-rolled BM25. Ask before adding one (hard rule 5); record the choice in `DECISIONS.md`.
-- Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country. **(1) is done:** no clear effect. It ranks the right country higher, but crowds out other pages a question also needs. Worth another look together with (3) or (4), as an experiment of its own. **(2) is done:** 400/50, 1200/150 and 800/200 were no better than 800/100 at equal text. **(3) is done:** no clear effect. Everyday question words such as "my" and "holder" are rare in these formal pages, so BM25 overrates them; leaving out common question words would be a separate experiment.
+- Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country. **(1) is done:** no clear effect. It ranks the right country higher, but crowds out other pages a question also needs. Worth another look together with (3) or (4), as an experiment of its own. **(2) is done:** 400/50, 1200/150 and 800/200 were no better than 800/100 at equal text. **(3) is done:** no clear effect. Everyday question words such as "my" and "holder" are rare in these formal pages, so BM25 overrates them; leaving out common question words would be a separate experiment. **(4) is done:** no clear effect. More questions had every passage in the top 3 (22 of 29, up from 17), but two refusal outcomes got worse. Experiment (5) should test fewer passages with and without it.
 - Learning session: attention in LLMs (about 1-1.5 hours, estimate, on top of the 7), before experiment (5). Cover tokens and embeddings; queries, keys and values; softmax weights, with a small worked example by hand; multiple heads; causal masking; and why cost and memory grow with context length. Then tie it to this project: how the answer model reads the numbered passages, and how that differs from comparing two embeddings by cosine similarity. Write it up as a wiki page. Done when the owner can explain it without notes.
 - Optional check with that session: put the needed passage first, in the middle and last among the 10, and see whether the answer changes. Development questions only, reported as in rule 2. Cut this before any experiment.
 - Outcome: a results table with the experiments completed (aim for five), saying which had a clear effect and which did not.
@@ -311,7 +311,7 @@ Eight items are open. Items 1, 2, 4 and 8 need the owner, and the agent can take
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported.
-6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
+6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, fixed none of them and broke Q13 and Q33.
 7. Agent, Week 2: answers that apply the rule for one train type or group of travellers to another (Q5, Q12 and Q47).
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 9. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.

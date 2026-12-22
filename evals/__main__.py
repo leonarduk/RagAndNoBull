@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from app.cli import embedder_and_index, open_index
+from app.cli import configured_reranker, embedder_and_index, open_index
 from app.golden import GoldenError
 from app.live_data import LiveDataError
 from app.providers import ConfigError, Generator, ProviderError, build_generator, check_role, load_config
@@ -51,7 +51,9 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
     embedder, store_path, config = embedder_and_index(corpus, args)
     providers = {"provider": config.role("embed").profile.name if config else "hash (dry run)"}
     real_models = config is not None
-    hybrid = bool(config and config.hybrid)
+    hybrid, reranker = bool(config and config.hybrid), configured_reranker(config)
+    if reranker:
+        providers["rerank_provider"] = config.role("rerank").profile.name
     store = open_index(store_path, embedder)
     try:
         if args.suite != "retrieval":
@@ -63,7 +65,7 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
             else:
                 real_models = False
             min_score = config.role("embed").min_score if config else None
-            settings = ((args.k or [10])[0], min_score, args.data_root, args.include_unverified, hybrid)
+            settings = ((args.k or [10])[0], min_score, args.data_root, args.include_unverified, hybrid, reranker)
             if args.suite == "refusal":
                 summary, results = refusal.evaluate(corpus, store, embedder, generator, *settings)
             else:
@@ -78,7 +80,7 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
                 summary, results = answers.evaluate(corpus, store, embedder, generator, make_judge, *settings)
         else:
             summary, results = retrieval.evaluate(corpus, store, embedder, args.k or [1, 3, 5, 10], args.data_root,
-                                                  args.include_unverified, args.characters, hybrid)
+                                                  args.include_unverified, args.characters, hybrid, reranker)
     finally:
         store.close()
     now = dt.datetime.now(dt.timezone.utc)
