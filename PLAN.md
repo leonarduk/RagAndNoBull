@@ -63,7 +63,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 **Design decisions**
 
-- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers Ollama, LM Studio and DeepSeek. Azure OpenAI and AWS Bedrock follow in Weeks 4-6. Model names live in configuration, never in code.
+- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI and AWS Bedrock follow in Weeks 4-6. Model names live in configuration, never in code.
 - **Hardware:** 32 GB RAM, 8 GB VRAM. Run a 4-bit 7-9B generator on the GPU, embeddings on the CPU, and a hosted judge on public data only.
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
@@ -81,7 +81,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 
 | Path | Responsibility |
 | --- | --- |
-| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, a client for a local rerank server, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
+| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, a chat client for Ollama's own API, a client for a local rerank server, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
 | `app/chunking.py` | `chunk_text(text, size=800, overlap=100)`: windows snapped to whitespace, with offsets |
 | `app/documents.py` | HTML to text (headings as `#`, list items as ` -  `, table cells joined by `\|`), PDF via optional pypdf, plain text |
 | `app/sources.py` | Loads and validates `<corpus>/sources.yaml`; `corpus_raw_dir` gives `data/<corpus>/raw` |

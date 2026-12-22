@@ -20,6 +20,7 @@ from typing import Callable, Protocol, Sequence
 import numpy as np
 import yaml
 
+APIS = ("openai", "ollama")  # how a server is asked to chat; see OllamaGenerator
 ROLES = ("embed", "generate", "judge", "rerank")
 
 # transport(url, headers, payload) -> parsed JSON response; injectable so tests stay offline.
@@ -54,6 +55,7 @@ class Profile:
     base_url: str
     api_key_env: str | None = None
     api_key_fallback: str | None = None  # a non-secret placeholder, for servers that ignore the key
+    api: str = "openai"  # one of APIS
 
     def api_key(self) -> str:
         if self.api_key_env:
@@ -134,11 +136,15 @@ def parse_config(data: dict) -> Config:
     for name, spec in (data.get("providers") or {}).items():
         if not spec or not spec.get("base_url"):
             raise ConfigError(f"provider '{name}' needs a base_url")
+        api = spec.get("api") or "openai"
+        if api not in APIS:
+            raise ConfigError(f"provider '{name}': api must be one of {', '.join(APIS)}, not {api!r}")
         providers[name] = Profile(
             name=name,
             base_url=str(spec["base_url"]).rstrip("/"),
             api_key_env=spec.get("api_key_env"),
             api_key_fallback=spec.get("api_key_fallback"),
+            api=api,
         )
     roles: dict[str, RoleAssignment] = {}
     for role, spec in (data.get("roles") or {}).items():
@@ -253,10 +259,11 @@ class _OpenAICompat:
         self.hosted = assignment.hosted
         self._transport = transport or _urllib_transport
 
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.assignment.profile.api_key()}", "Content-Type": "application/json"}
+
     def _call(self, path: str, payload: dict | None) -> dict:
-        profile = self.assignment.profile
-        headers = {"Authorization": f"Bearer {profile.api_key()}", "Content-Type": "application/json"}
-        return self._transport(f"{profile.base_url}{path}", headers, payload)
+        return self._transport(f"{self.assignment.profile.base_url}{path}", self._headers(), payload)
 
 
 class OpenAIEmbedder(_OpenAICompat):
@@ -312,7 +319,13 @@ class OpenAIGenerator(_OpenAICompat):
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         self.last_usage = None  # a failed call must not leave the previous reply's counts behind
         reply = self._call("/chat/completions", payload)
+        if reply.get("system_fingerprint") == "fp_ollama":
+            raise ProviderError(f"{self.assignment.describe()} is Ollama, which drops the start of a long prompt on this address "
+                                f"without saying so: add 'api: ollama' to the provider '{self.assignment.profile.name}' in config.yaml")
         self.last_usage = reply.get("usage")
+        return self._message(reply)
+
+    def _message(self, reply: dict) -> dict:
         try:
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
@@ -320,6 +333,60 @@ class OpenAIGenerator(_OpenAICompat):
             return dict(reply["choices"][0]["message"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+
+class OllamaGenerator(OpenAIGenerator):
+    """Chats through Ollama's own API, which can refuse a prompt that does not fit in the context window.
+
+    Its OpenAI-compatible address drops the start of the prompt instead, with no error. That is where the rules are.
+    """
+
+    def _chat(self, payload: dict) -> dict:
+        body = {"model": self.model_name, "stream": False, "options": {"temperature": payload["temperature"]},
+                "messages": self._translated(payload["messages"]),
+                "truncate": False,  # an error when the prompt is too long
+                "shift": False}  # stop when the reply fills the window, instead of dropping the start to make room
+        if "tools" in payload:
+            body["tools"] = payload["tools"]
+        effort = self.assignment.reasoning_effort
+        if effort:
+            body["think"] = False if effort == "none" else effort
+        self.last_usage = None
+        try:
+            reply = self._transport(f"{self.assignment.profile.base_url.removesuffix('/v1')}/api/chat", self._headers(), body)
+        except ProviderError as exc:
+            if "exceeds the available context size" not in str(exc):
+                raise
+            raise ProviderError(f"the prompt is too long for {self.model_name}: use fewer chunks, or give the model a larger "
+                                f"context window in Ollama ({exc})") from exc
+        read, wrote = reply.get("prompt_eval_count"), reply.get("eval_count")
+        if read is not None and wrote is not None:
+            self.last_usage = {"prompt_tokens": read, "completion_tokens": wrote, "total_tokens": read + wrote}
+        return self._message({"choices": [{"message": reply.get("message"), "finish_reason": reply.get("done_reason")}]})
+
+    def _translated(self, messages: list[dict]) -> list[dict]:
+        try:
+            return _ollama_messages(messages)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError(f"cannot send the earlier tool calls to {self.model_name}: a result has no matching call, or a "
+                                "call's arguments are not JSON") from exc
+
+
+def _ollama_messages(messages: list[dict]) -> list[dict]:
+    """Ollama wants tool arguments as an object, where the OpenAI format has JSON text, and results labelled by tool name."""
+    names, out = {}, []
+    for message in messages:
+        if message.get("tool_calls"):
+            calls = []
+            for call in message["tool_calls"]:
+                function = call["function"]
+                names[call["id"]] = function["name"]
+                calls.append({**call, "function": {**function, "arguments": json.loads(function["arguments"])}})
+            message = {**message, "tool_calls": calls}
+        elif message["role"] == "tool":
+            message = {**message, "tool_name": names[message["tool_call_id"]]}
+        out.append(message)
+    return out
 
 
 class HTTPReranker(_OpenAICompat):
@@ -379,7 +446,8 @@ def build_embedder(config: Config, role: str = "embed", transport: Transport | N
 
 
 def build_generator(config: Config, role: str = "generate", transport: Transport | None = None) -> Generator:
-    return OpenAIGenerator(config.role(role), transport)
+    assignment = config.role(role)
+    return (OllamaGenerator if assignment.profile.api == "ollama" else OpenAIGenerator)(assignment, transport)
 
 
 def build_reranker(config: Config | None, transport: Transport | None = None) -> Reranker | None:
