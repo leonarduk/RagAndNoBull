@@ -21,7 +21,7 @@ Status: early. Built so far: provider interface, chunking, document conversion, 
 
 Full list and reasons are in `DECISIONS.md`. In short:
 
-- Embeddings and generation sit behind a provider interface. Providers are named profiles (base URL, model, key from the environment) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers Ollama, LM Studio and DeepSeek. Model names live in configuration, not code.
+- Embeddings and generation sit behind a provider interface. Providers are named profiles (base URL, model, key from the environment) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Model names live in configuration, not code.
 - The vector store sits behind a small interface: add chunks, top-k search with optional filters, list sources, delete a source. SQLite with numpy exact cosine search comes first; pgvector is added in Week 2. Both must pass the same contract tests.
 - The corpus is configuration. The pipeline has no travel-specific logic. The live-data guard's word list is in `<corpus>/settings.yaml`.
 - Every answer cites its sources with the retrieval date. Questions the sources can't support get a refusal, and live-data questions (anything that depends on a specific day, departure or current availability) are never answered from documents. A fixed fee, rule or published warning is not live data: answer it with its retrieval date. When sources disagree, those marked `community: true` in `sources.yaml` lose to the others.

@@ -7,7 +7,7 @@ from app.answer import answer_question
 from app.live_data import LiveDataRules
 from app.providers import FakeGenerator, HashEmbedder, ProviderError, Reply, build_generator, parse_config
 from app.store import NewChunk, SQLiteStore
-from app.trace import ERROR_TYPE, INPUT_TOKENS, OUTPUT_TOKENS, TraceStore, Tracing
+from app.trace import ERROR_TYPE, INPUT_TOKENS, OUTPUT_TOKENS, TraceStore, Tracing, record_tokens
 
 SOURCE = {"title": "T", "url": "u", "licence": "L", "retrieved_on": "2030-01-01", "start": 5, "end": 9}
 SEARCHED = ["live_data", "embed", "search", "relevance"]
@@ -97,14 +97,19 @@ def test_token_counts_are_on_the_generate_step(ask):
     assert not any(INPUT_TOKENS in step for step in ask()["steps"])  # the server reported none
 
 
-def test_overlapping_requests_each_get_their_own_token_counts():
-    config = parse_config({"providers": {"p": {"base_url": "http://127.0.0.1:1/v1", "api_key_fallback": "x"}},
+@pytest.mark.parametrize("api", ["openai", "ollama"])
+def test_overlapping_requests_each_get_their_own_token_counts(tmp_path, api):
+    traces = TraceStore(tmp_path / "traces.sqlite", timeout=30)
+    tracing = Tracing(traces)
+    config = parse_config({"providers": {"p": {"base_url": "http://127.0.0.1:1/v1", "api_key_fallback": "x", "api": api}},
                            "roles": {"generate": {"provider": "p", "model": "m"}}})
     all_answered, replies = threading.Barrier(8), {}
 
     def server(url, headers, payload):
         number = int(payload["messages"][0]["content"])
-        return {"choices": [{"message": {"content": str(number)}}], "usage": {"prompt_tokens": number}}
+        if api == "ollama":
+            return {"message": {"content": str(number)}, "prompt_eval_count": number, "eval_count": 1}
+        return {"choices": [{"message": {"content": str(number)}}], "usage": {"prompt_tokens": number, "completion_tokens": 1}}
 
     class Overlapping(type(build_generator(config))):
         def generate(self, messages, temperature=0.0):
@@ -115,11 +120,15 @@ def test_overlapping_requests_each_get_their_own_token_counts():
     generator = Overlapping(config.role("generate"), server)
 
     def run(number):
-        replies[number] = generator.reply([{"role": "user", "content": str(number)}])
+        with tracing.question(k=number) as trace, trace.step("generate") as step:
+            reply = generator.reply([{"role": "user", "content": str(number)}])
+            record_tokens(step, reply.usage)
+        [saved] = traces.read(trace.id)["steps"]
+        replies[number] = reply.text, saved[INPUT_TOKENS], saved[OUTPUT_TOKENS]
 
     threads = [threading.Thread(target=run, args=(number,)) for number in range(8)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
-    assert {number: (reply.text, reply.usage["prompt_tokens"]) for number, reply in replies.items()} == {n: (str(n), n) for n in range(8)}
+    assert replies == {n: (str(n), n, 1) for n in range(8)}

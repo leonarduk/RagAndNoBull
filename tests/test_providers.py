@@ -235,6 +235,109 @@ def test_choose_tools_rejects_a_malformed_call(calls):
         _chooser({"tool_calls": calls}).choose_tools([], [])
 
 
+def _ollama(reply, seen=None, **role):
+    config = parse_config({"providers": {"p": {"base_url": "http://p:1/v1", "api_key_fallback": "x", "api": "ollama"}},
+                           "roles": {"generate": {"provider": "p", "model": "m", **role}}})
+
+    def transport(url, headers, payload):
+        if seen is not None:
+            seen.append((url, payload))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    return build_generator(config, transport=transport)
+
+
+def test_ollama_is_told_not_to_drop_the_start_of_a_prompt():
+    seen = []
+    generator = _ollama({"message": {"content": "ok"}, "done_reason": "stop", "prompt_eval_count": 9, "eval_count": 3}, seen,
+                        reasoning_effort="none")
+    messages = [{"role": "user", "content": "hi"}]
+    assert generator.generate(messages) == "ok"
+    assert generator.last_usage == {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12}
+    assert seen == [("http://p:1/api/chat", {"model": "m", "messages": messages, "stream": False, "think": False,
+                                             "options": {"temperature": 0.0}, "truncate": False, "shift": False})]
+
+
+def test_a_prompt_too_long_for_ollama_is_a_clear_error():
+    too_long = ProviderError("HTTP 400: request (5436 tokens) exceeds the available context size (4096 tokens)")
+    with pytest.raises(ProviderError, match="too long for m: use fewer chunks.*5436 tokens"):
+        _ollama(too_long).generate([])
+    with pytest.raises(ProviderError, match="^cannot reach"):  # other errors are passed on as they are
+        _ollama(ProviderError("cannot reach it")).generate([])
+
+
+@pytest.mark.parametrize("reply, message", [
+    ({"message": {"content": "Half an ans"}, "done_reason": "length"}, "ran out of tokens"),
+    ({"error": "no"}, "unexpected reply"),
+])
+def test_an_unfinished_or_odd_ollama_reply_is_an_error(reply, message):
+    with pytest.raises(ProviderError, match=message):
+        _ollama(reply).generate([])
+
+
+def test_earlier_tool_calls_are_sent_in_the_form_ollama_expects():
+    seen = []
+    model = _ollama({"message": {"content": "", "tool_calls": [{"id": "b", "function": {"name": "look", "arguments": {"place": "Alba"}}}]},
+                     "done_reason": "stop"}, seen)
+    call = {"id": "a", "type": "function", "function": {"name": "look", "arguments": '{"place": "Faro"}'}}
+    messages = [{"role": "assistant", "content": "", "tool_calls": [call]}, {"role": "tool", "tool_call_id": "a", "content": "{}"}]
+    tools = [{"type": "function", "function": {"name": "look"}}]
+    assert model.choose_tools(messages, tools) == [ToolCall("b", "look", {"place": "Alba"})]
+    sent = seen[0][1]
+    assert sent["tools"] == tools and sent["messages"][0]["tool_calls"][0]["function"]["arguments"] == {"place": "Faro"}
+    assert sent["messages"][1]["tool_name"] == "look"
+    assert call["function"]["arguments"] == '{"place": "Faro"}'  # the caller's messages are not changed
+
+
+@pytest.mark.parametrize("messages", [
+    [{"role": "tool", "tool_call_id": "a", "content": "{}"}],
+    [{"role": "assistant", "tool_calls": [{"id": "a", "function": {"name": "look", "arguments": "not json"}}]}],
+])
+def test_a_broken_tool_history_is_a_clear_error(messages):
+    with pytest.raises(ProviderError, match="cannot send the earlier tool calls"):
+        _ollama({}).choose_tools(messages, [])
+
+
+@pytest.mark.parametrize("address", ["http://p:1", "http://p:1/v1", "http://p:1/v1/"])
+def test_ollama_is_found_with_or_without_v1_in_its_address(address):
+    config = parse_config({"providers": {"p": {"base_url": address, "api_key_fallback": "x", "api": "ollama"}},
+                           "roles": {"generate": {"provider": "p", "model": "m"}}})
+    seen = []
+    build_generator(config, transport=lambda url, *rest: seen.append(url) or {"message": {"content": "ok"}}).generate([])
+    assert seen == ["http://p:1/api/chat"]
+
+
+def test_ollama_without_the_setting_is_an_error_that_says_what_to_add():
+    reply = {"system_fingerprint": "fp_ollama", "choices": [{"message": {"content": "ok"}}]}
+    with pytest.raises(ProviderError, match="add 'api: ollama' to the provider 'p'"):
+        _generate(reply)
+    with pytest.raises(ConfigError, match="api must be one of openai, ollama"):
+        parse_config({"providers": {"p": {"base_url": "http://p", "api": "olama"}}})
+
+
+def test_a_failed_ollama_call_never_shows_an_earlier_calls_token_counts():
+    replies = [{"message": {"content": "ok"}, "prompt_eval_count": 9, "eval_count": 3}, ProviderError("cannot reach it"),
+               {"message": {"content": "Half"}, "done_reason": "length", "prompt_eval_count": 5, "eval_count": 2}]
+    config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x", "api": "ollama"}},
+                           "roles": {"generate": {"provider": "p", "model": "m"}}})
+
+    def transport(url, headers, payload):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    generator = build_generator(config, transport=transport)
+    generator.generate([])
+    with pytest.raises(ProviderError, match="cannot reach"):
+        generator.generate([])
+    assert generator.last_usage is None
+    with pytest.raises(ProviderError, match="ran out of tokens"):
+        generator.generate([])
+    assert generator.last_usage["total_tokens"] == 7  # its own counts, not the first call's 12
+
+
 def test_tracing_is_on_for_30_days_unless_the_config_says_otherwise():
     settings = [parse_config({"tracing": section} if section else {}) for section in (None, {"enabled": False}, {"keep_days": 7})]
     assert [(config.tracing, config.keep_traces_days) for config in settings] == [(True, 30), (False, 30), (True, 7)]
