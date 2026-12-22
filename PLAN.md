@@ -38,6 +38,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Refusal eval (Session 4) | Complete | `evals/refusal.py`, 6 tests |
 | Refusal baseline, run 0 (Session 4) | Complete | `README.md`: refused 4/5 that it should, wrongly refused 0/15; misses Q16 |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
+| Both baselines on the 38 development questions (Week 2) | Complete | `README.md`: every passage found for 24/29 at k=5 and 28/29 at k=10; refused 7/9 that it should, wrongly refused 1/29. Week 2 experiments are compared with these |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
@@ -247,7 +248,7 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
-6. Agent, when asked: run both baselines again on the 38 development questions, so the Week 2 experiments have a fair starting point.
+6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1), adding the page title and heading to the embedded text, comes first.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
