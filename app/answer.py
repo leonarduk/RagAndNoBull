@@ -89,6 +89,7 @@ def answer_question(
     live_data: LiveDataRules | None = None,
     min_score: float | None = None,
     community: Collection[str] = (),
+    hybrid: bool = False,
 ) -> Answer:
     """Answer from the k closest chunks, or refuse: live data first, then no relevant source, then the model's own reply.
 
@@ -96,8 +97,8 @@ def answer_question(
     """
     if live_data and live_data.matches(question):
         return Answer(LIVE_DATA, live_data.message, "")
-    chunks = retrieve(question, store, embedder, k)
-    if min_score is not None and (not chunks or chunks[0].score < min_score):
+    chunks = retrieve(question, store, embedder, k, hybrid=hybrid)
+    if min_score is not None and (not chunks or max(chunk.score for chunk in chunks) < min_score):
         return Answer(NOT_COVERED, "", "", chunks=chunks)
     chunks = sorted(chunks, key=lambda chunk: chunk.source_id in community)  # the model tends to lead with what it reads first
     reply = generator.generate(build_messages(question, chunks, community))

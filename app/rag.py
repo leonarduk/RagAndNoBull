@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.keywords import bm25, fuse
 from app.providers import Embedder
 from app.store import Filters, SearchHit, Store
 
@@ -30,8 +31,11 @@ class RetrievedChunk:
     content_sha256: str  # the exact download this chunk came from
 
 
-def retrieve(question: str, store: Store, embedder: Embedder, k: int = 5, filters: Filters | None = None) -> list[RetrievedChunk]:
+def retrieve(question: str, store: Store, embedder: Embedder, k: int = 5, filters: Filters | None = None,
+             hybrid: bool = False) -> list[RetrievedChunk]:
     """The k chunks closest to the question, best first. Fewer if the index (or the filter) holds fewer.
+
+    `hybrid` merges in a keyword search. The order then no longer follows `score`, which stays the cosine similarity.
 
     Always returns the nearest chunks, however poor the match: deciding whether they are relevant enough is
     the caller's job.
@@ -45,8 +49,18 @@ def retrieve(question: str, store: Store, embedder: Embedder, k: int = 5, filter
         raise RetrievalError(f"the index was built with '{store.embedding_model}', not '{embedder.index_name}'")
     if not store.count():
         raise RetrievalError("the index is empty: run ingest first")
-    hits = store.search(embedder.embed_query(question), k, filters)
+    hits = store.search(embedder.embed_query(question), store.count() if hybrid else k, filters)
+    if hybrid:
+        hits = _merge_keywords(question, hits)[:k]
     return [_with_source(rank, hit) for rank, hit in enumerate(hits, start=1)]
+
+
+def _merge_keywords(question: str, hits: list[SearchHit]) -> list[SearchHit]:
+    """Reads every chunk's text for each question, which is fine for a few thousand chunks."""
+    scores = bm25(question, [hit.text for hit in hits])
+    by_keyword = sorted((i for i, score in enumerate(scores) if score > 0), key=lambda i: -scores[i])
+    order = fuse(range(len(hits)), by_keyword)
+    return [hits[i] for i in order + sorted(set(range(len(hits))) - set(order))]
 
 
 def _with_source(rank: int, hit: SearchHit) -> RetrievedChunk:

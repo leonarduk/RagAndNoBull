@@ -145,7 +145,7 @@ def test_an_answer_knows_when_it_mixes_official_and_community_sources(reply, mix
 
 
 def test_community_sources_come_last_but_keep_their_order(monkeypatch):
-    monkeypatch.setattr("app.answer.retrieve", lambda *args: CHUNKS)
+    monkeypatch.setattr("app.answer.retrieve", lambda *args, **options: CHUNKS)
     answer = answer_question("?", None, None, FakeGenerator(["Yes [3]."]), community={"s1"})
     assert [c.source_id for c in answer.chunks] == ["s2", "s3", "s1"]
     assert answer.citations[0].chunk.source_id == "s1" and answer.citations[0].community

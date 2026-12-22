@@ -56,6 +56,19 @@ def test_the_question_is_embedded_as_a_query(store):
     assert embedder.asked == "suitcases?"
 
 
+def test_hybrid_search_lifts_an_exact_word_the_vectors_miss(store):
+    class Blind(HashEmbedder):
+        def embed_query(self, text):  # points at the luggage page whatever is asked
+            return super().embed_query(PAGES["luggage"])
+
+    plain = retrieve("customs?", store, Blind(), k=3)
+    assert plain[0].source_id == "luggage" and plain[-1].score == min(r.score for r in plain)
+    mixed = retrieve("customs?", store, Blind(), k=3, hybrid=True)
+    assert mixed[0].source_id == "money" and [r.rank for r in mixed] == [1, 2, 3]
+    assert {r.source_id: r.score for r in mixed} == {r.source_id: r.score for r in plain}  # still the cosine similarity
+    assert [r.source_id for r in retrieve("customs?", store, Blind(), hybrid=True, filters={"source_id": "passport"})] == ["passport"]
+
+
 @pytest.mark.parametrize("question, k, message", [("  ", 5, "empty"), ("train", 0, "at least 1")])
 def test_bad_requests_are_errors(store, question, k, message):
     with pytest.raises(RetrievalError, match=message):
