@@ -107,7 +107,7 @@ Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 433 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 435 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (50 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`certs`, `mcp`, `pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |

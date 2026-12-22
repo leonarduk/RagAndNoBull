@@ -55,6 +55,8 @@ pip install -e '.[mcp]'
 python -m app mcp travel
 ```
 
+These packages need version 2 of `mcp`. If another program on your computer needs version 1, install them in a [virtual environment](https://docs.python.org/3/library/venv.html) instead.
+
 Each live result shows its source and the time of the lookup. It cannot give ticket prices, seats or delays. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
 
 Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia) (Origen de los datos: Renfe Operadora), CC BY 4.0. [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.

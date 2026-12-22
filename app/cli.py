@@ -198,7 +198,8 @@ def tool_server(corpus: Path, args, generator: Generator | None):
     try:
         from app.mcp_server import build_server
     except ImportError as exc:
-        raise ConfigError(f"the MCP server and the agent need optional packages (pip install -e '.[mcp]'): {exc}") from exc
+        raise ConfigError(f"the MCP server and the agent need the optional packages (pip install -e '.[mcp]'), in a virtual "
+                          f"environment if another program needs an older mcp: {exc}") from exc
     live_data = load_live_data(corpus)
     message = live_data.message if live_data else "Check the operator's website."
     trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live", message)
@@ -212,9 +213,8 @@ def tool_server(corpus: Path, args, generator: Generator | None):
 
 
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
-    from app import agent_run  # it needs the optional packages
-
-    server = tool_server(corpus, args, generator)
+    server = tool_server(corpus, args, generator)  # first, because it says so when the optional packages are missing
+    from app import agent_run
     if generator is None:
         config = load_config(args.config)
         for role in ("generate",) if args.embedder == "hash" else ("embed", "generate"):
