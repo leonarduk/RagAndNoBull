@@ -8,6 +8,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
+- **Goal (owner, 22 December 2026):** a live showcase of AI skills that visitors can try, and that teaches the owner each idea as it is built.
 - **Repo:** `github.com/leonarduk/RagAndNoBull` (renamed from RagToNoBull on 21 Dec 2026), PolyForm Noncommercial 1.0.0. The local git remote still uses the old URL and works through GitHub’s redirect.
 - **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push a branch, open a pull request or merge until they say so.
 - **Git state:** check `git log origin/main` and `git status`; this doc does not track commits.
@@ -197,10 +198,44 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
 - One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
 - A 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
+- A skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
+
+### Learning as we go (every piece of work from now on)
+
+The owner is learning how each part works, so a piece of work is finished only when it has:
+
+1. **A wiki page**, new or updated: the idea in plain language, why it was chosen and what the alternatives were.
+2. **One file to read:** the pull request names the file that holds the core of the idea.
+3. **Something to try:** a setting to change or a command to run, with the owner predicting the result first. Never use a held-out question.
+4. **Three questions** in the pull request, which the owner answers in their own words before merging.
+
+Scale this to the change. A small fix or a documentation change needs none of it.
 
 ### Beyond Week 3
 
-Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 polish the work and prepare interview material. These belong to the wider 12-week skills plan, not this repo’s plan.
+Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+
+**Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
+
+**Weeks 10-12: live showcase**
+
+| Week | Build | What it teaches | Done when |
+| --- | --- | --- | --- |
+| 10 | Public demo: a plain web page where anyone can ask a question and see the answer with its sources, or the refusal | Hosting a model, controlling cost, limiting misuse | A visitor can use it without help, and it stops at the spending cap |
+| 11 | Show how it works: for each question, the passages found, their scores and why it answered or refused, next to the latest eval results | Tracing, and explaining AI decisions | Every answer and refusal on the page can be followed back to its cause |
+| 12 | Keep it healthy: scheduled source refreshes, scheduled eval runs, and an alert when quality drops | Running AI in production, spotting drift | A quality drop made on purpose raises the alert |
+
+Week 11 builds on the tracing from Weeks 7-9. A refresh in Week 12 makes a new snapshot, so check the golden passages and answers against it before comparing scores with earlier runs.
+
+**Before anything goes public**
+
+1. **Sources:** host only sources whose licence is verified and allows it. Renfe states no reuse terms, so leave its text out. Run the evals again on the smaller set, and show those numbers with the demo, not the full ones.
+2. **Cost:** a hosted model with a hard spending cap, approved by the owner. Keys stay in environment variables on the server.
+3. **Privacy:** visitors' questions go to a hosted model and can hold personal details. Say so on the page, ask visitors not to include any, and do not store question text.
+4. **Misuse:** limit question length and requests per visitor, and treat every question as untrusted text.
+5. **Honesty:** say that it is a demo and not official travel advice, and show each source's retrieval date.
+
+Keep the page plain. The showcase is the evidence, not the design.
 
 **Live travel lookups (Weeks 4-6, owner's idea, 22 December 2026).** The MCP server could answer questions the stored pages cannot, such as tomorrow's Madrid to Seville train price, which `ask` refuses today as live data.
 
@@ -252,7 +287,7 @@ The travel corpus has 15 listed sources and 26 drafted questions; the owner has 
 
 ## Open items, risks and commands
 
-Seven items are open; the first four need the owner, and the rest the agent can take once asked.
+Eight items are open. Items 1, 2, 4 and 8 need the owner, and the agent can take the rest once asked.
 
 **Open items**
 
@@ -263,6 +298,7 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
 6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
+8. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.
 
 **Risks**
 
