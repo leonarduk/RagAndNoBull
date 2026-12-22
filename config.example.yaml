@@ -1,6 +1,7 @@
 # Copy to config.yaml (git-ignored) and edit. Keys come from the environment, never from this file.
 providers:
   ollama:
+    api: ollama                      # chat through Ollama's own API, which refuses a prompt that is too long instead of cutting it
     base_url: http://127.0.0.1:11434/v1   # not localhost: on Windows that can add 2 seconds to every call
     api_key_env: OLLAMA_API_KEY      # optional; Ollama ignores the value
     api_key_fallback: ollama         # used when the variable is unset (not a secret)
