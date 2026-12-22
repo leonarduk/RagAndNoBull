@@ -314,3 +314,25 @@ def test_ollama_without_the_setting_is_an_error_that_says_what_to_add():
         _generate(reply)
     with pytest.raises(ConfigError, match="api must be one of openai, ollama"):
         parse_config({"providers": {"p": {"base_url": "http://p", "api": "olama"}}})
+
+
+def test_a_failed_ollama_call_never_shows_an_earlier_calls_token_counts():
+    replies = [{"message": {"content": "ok"}, "prompt_eval_count": 9, "eval_count": 3}, ProviderError("cannot reach it"),
+               {"message": {"content": "Half"}, "done_reason": "length", "prompt_eval_count": 5, "eval_count": 2}]
+    config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x", "api": "ollama"}},
+                           "roles": {"generate": {"provider": "p", "model": "m"}}})
+
+    def transport(url, headers, payload):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    generator = build_generator(config, transport=transport)
+    generator.generate([])
+    with pytest.raises(ProviderError, match="cannot reach"):
+        generator.generate([])
+    assert generator.last_usage is None
+    with pytest.raises(ProviderError, match="ran out of tokens"):
+        generator.generate([])
+    assert generator.last_usage["total_tokens"] == 7  # its own counts, not the first call's 12
