@@ -6,17 +6,19 @@ import json
 
 import pytest
 
-from app.answer import ANSWERED, BLOCKED, answer_question
+from app.answer import ANSWERED, BLOCKED, Answer, answer_question
 from app.cli import main as app_main
 from app.ingest import ingest_corpus
 from app.providers import (
     FakeGenerator, HashEmbedder, OpenAIEmbedder, OpenAIGenerator, Profile, RoleAssignment, _urllib_transport, is_hosted, on_this_computer,
 )
+from app.rag import RetrievedChunk
 from app.sources import SourceError, load_sources, shareable_ids
 from app.store import SQLiteStore
 from evals.__main__ import main as evals_main
-from evals.answers import expected_sources
+from evals.answers import expected_sources, judge_answer
 from evals.compare import compare
+from evals.refusal import ANSWER, REFUSE, RefusalResult
 
 HOSTED, LOCAL = "https://api.example.test", "http://127.0.0.1:11434/v1"
 SECRET = "RESTRICTED"
@@ -132,6 +134,15 @@ def test_a_refused_local_only_question_is_left_out_too(corpus, tmp_path):
     saved = run_answers(corpus, tmp_path, FakeGenerator(["NOT_COVERED"]), OpenAIGenerator(role(HOSTED), network), "refused")
     assert network.sent == [] and saved["withheld"] == 2
     assert saved["not_answered"] == saved["correct"]["total"] == 1  # only question 2 counts as wrongly refused
+
+
+@pytest.mark.parametrize("expected", [ANSWER, REFUSE])
+def test_a_blocked_question_is_never_sent_to_the_judge(expected):
+    chunk = RetrievedChunk(1, 0.9, "trains", 0, SECRET, 0, 9, "T", "u", "L", "2030-01-01", "x")
+    asked = RefusalResult("1", "?", True, expected, Answer(BLOCKED, "", "", chunks=[chunk]), 1.0, None)
+    network = Network(judge_reply)
+    result = judge_answer(asked, SECRET, set(), lambda: OpenAIGenerator(role(HOSTED), network), {"visa"}, {"trains"})
+    assert network.sent == [] and result.verdict is None and result.claims is None and not result.withheld
 
 
 def test_a_hosted_generator_never_gets_local_only_text(corpus, tmp_path, capsys):

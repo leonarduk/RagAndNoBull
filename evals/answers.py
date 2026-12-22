@@ -129,9 +129,11 @@ def judge_answer(asked: RefusalResult, expected_answer: str, community: Collecti
     look unsupported, and the answer and the notes can repeat its text, so the correctness check could leak it too.
     An answerable question is left out even if it was refused: counting only its refusals would lower the score unfairly.
     """
+    if asked.blocked:  # the model was never asked, so there is no answer to send
+        return AnswerResult(asked, expected_answer)
     judge, tokens, failures = make_judge(), [0, 0], []
     kept_here = sorted(({chunk.source_id for chunk in asked.answer.chunks} | set(noted)) - set(shareable))
-    if kept_here and is_hosted(judge) and (asked.answer.status == ANSWERED or asked.expected == ANSWER and not asked.blocked):
+    if kept_here and is_hosted(judge) and (asked.answer.status == ANSWERED or asked.expected == ANSWER):
         return AnswerResult(asked, expected_answer, withheld=kept_here)
     if asked.answer.status != ANSWERED:
         return AnswerResult(asked, expected_answer)
