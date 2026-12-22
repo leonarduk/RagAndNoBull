@@ -14,7 +14,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 ## Status at a glance
 
-Sessions 1 and 2 and the pre-flight are built (150 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers, refusal layers and the refusal eval are built, and the golden answers and most licences still need the owner’s own check.
+Sessions 1 and 2 and the pre-flight are built (174 offline tests pass on Linux and Windows), and all 15 sources download and convert. Retrieval, its eval and cited answers, refusal layers and the refusal eval are built, and the golden answers and most licences still need the owner’s own check.
 
 Status words: **Complete** = done and covered by offline tests or committed. **Needs owner check** = built or drafted, but only the owner can verify it against live pages. **Not started**.
 
@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 26 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20, Q21 and Q26 are answerable but not verified; Q9 is unclear; none held out yet |
+| Golden set v0 `travel/golden.csv` | Needs owner check | 50 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20, Q21, Q26 and the 24 new ones (Q27 to Q50) are not verified; Q9 is unclear; none held out yet |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -94,7 +94,7 @@ Fifteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
 | `tests/` | 174 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
-| `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (26 questions) |
+| `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (50 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
@@ -247,7 +247,7 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
-6. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
+6. Owner: check Q27 to Q50 (18 answerable, 6 to refuse). Then draw the held-out rows from them (rule 4). No run has used these questions, so do not run `--include-unverified`, or try them in `ask` or `search`, before the draw.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
