@@ -1,7 +1,7 @@
 """Provider profiles, role assignment, OpenAI-compatible clients and offline test doubles.
 
 A profile is a server (base URL plus where its key comes from). A role (embed, generate,
-judge) is assigned a profile and a model name. Model names live in configuration, never here.
+judge, rerank) is assigned a profile and a model name. Model names live in configuration, never here.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from typing import Callable, Protocol, Sequence
 import numpy as np
 import yaml
 
-ROLES = ("embed", "generate", "judge")
+ROLES = ("embed", "generate", "judge", "rerank")
 
 # transport(url, headers, payload) -> parsed JSON response; injectable so tests stay offline.
 Transport = Callable[[str, dict, dict | None], dict]
@@ -98,6 +98,7 @@ class Config:
     chunk_overlap: int = 100
     store_path: str = "data/{corpus}/index.sqlite"
     hybrid: bool = False  # merge a keyword search into the vector search
+    rerank: int = 0  # how many search results the rerank model puts in a new order; 0 is off
     raw: dict = field(default_factory=dict, compare=False)
 
     def role(self, name: str) -> RoleAssignment:
@@ -112,6 +113,14 @@ def _optional_number(role: str, key: str, value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ConfigError(f"role '{role}': {key} must be a number, not {value!r}")
     return float(value)
+
+
+def _count(where: str, key: str, value: object) -> int:
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ConfigError(f"{where}: {key} must be a whole number, 0 or more, not {value!r}")
+    return value
 
 
 def _flag(where: str, key: str, value: object) -> bool:
@@ -161,6 +170,7 @@ def parse_config(data: dict) -> Config:
         chunk_overlap=int(chunking.get("overlap", 100)),
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
         hybrid=_flag("search", "hybrid", search.get("hybrid")),
+        rerank=_count("search", "rerank", search.get("rerank")),
         raw=data,
     )
 
@@ -194,6 +204,14 @@ class Generator(Protocol):
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         """Return the model's reply text for chat-style messages."""
+
+
+class Reranker(Protocol):
+    model_name: str
+    candidates: int  # how many search results to score
+
+    def score(self, question: str, texts: Sequence[str]) -> list[float]:
+        """How well each text answers the question, in the order given. Only comparable within one question."""
 
 
 @dataclass(frozen=True)
@@ -304,6 +322,26 @@ class OpenAIGenerator(_OpenAICompat):
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
 
 
+class HTTPReranker(_OpenAICompat):
+    """Calls POST /rerank, which llama-server offers when started with --rerank."""
+
+    def __init__(self, assignment: RoleAssignment, candidates: int, transport: Transport | None = None):
+        super().__init__(assignment, transport)
+        self.candidates = candidates
+
+    def score(self, question: str, texts: Sequence[str]) -> list[float]:
+        if not texts:
+            return []
+        reply = self._call("/rerank", {"model": self.model_name, "query": question, "documents": list(texts)})
+        try:
+            scores = {item["index"]: float(item["relevance_score"]) for item in reply["results"]}
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+        if scores.keys() != set(range(len(texts))):
+            raise ProviderError(f"{self.assignment.describe()} returned {len(scores)} scores for {len(texts)} texts")
+        return [scores[i] for i in range(len(texts))]
+
+
 def _tool_call(call: dict) -> ToolCall:
     arguments = call["function"]["arguments"]
     if isinstance(arguments, str):
@@ -342,6 +380,17 @@ def build_embedder(config: Config, role: str = "embed", transport: Transport | N
 
 def build_generator(config: Config, role: str = "generate", transport: Transport | None = None) -> Generator:
     return OpenAIGenerator(config.role(role), transport)
+
+
+def build_reranker(config: Config | None, transport: Transport | None = None) -> Reranker | None:
+    """None when reranking is off. The model must be local: it reads every search result, whatever its source allows."""
+    if config is None or not config.rerank:
+        return None
+    assignment = config.role("rerank")
+    if assignment.hosted:
+        raise ConfigError(f"{assignment.describe()}: the rerank model must run on this computer, because search results "
+                          "can include text that may not be sent to a hosted model")
+    return HTTPReranker(assignment, config.rerank, transport)
 
 
 # ---------------------------------------------------------------- offline test doubles

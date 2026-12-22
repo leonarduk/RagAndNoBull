@@ -18,7 +18,7 @@ from typing import Callable, Collection, Sequence
 
 from app.answer import ANSWERED, build_messages
 from app.golden import load_golden, parse_passages
-from app.providers import Embedder, Generator, ProviderError, is_hosted
+from app.providers import Embedder, Generator, ProviderError, Reranker, is_hosted
 from app.sources import community_ids, shareable_ids
 from app.store import Store
 from evals import refusal
@@ -174,10 +174,12 @@ def evaluate(
     data_root: str | Path = "data",
     include_unverified: bool = False,
     hybrid: bool = False,
+    reranker: Reranker | None = None,
     workers: int = 8,
 ) -> tuple[dict, list[AnswerResult]]:
     """Answer every eligible golden question, then judge the answers. Held-out questions are never run or sent."""
-    summary, asked = refusal.evaluate(corpus_dir, store, embedder, generator, k, min_score, data_root, include_unverified, hybrid)
+    summary, asked = refusal.evaluate(corpus_dir, store, embedder, generator, k, min_score, data_root, include_unverified, hybrid,
+                                      reranker)
     rows = {row["id"]: row for row in load_golden(Path(corpus_dir))}
     community, shareable = community_ids(corpus_dir), shareable_ids(corpus_dir)
 

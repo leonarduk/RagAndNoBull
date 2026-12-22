@@ -135,7 +135,7 @@ To run it again, set `DEEPSEEK_API_KEY` or choose another judge in `config.yaml`
 
 ### Week 2 experiments
 
-One change at a time, compared question by question with the starting point above. An effect counts as clear only if an exact sign test gives p < 0.05, which takes at least six questions changing in the same direction. The main measure is every passage found at k=5, chosen before the run.
+One change at a time, compared question by question with the starting point above. An effect counts as clear only if an exact sign test gives p < 0.05, which takes at least six questions changing in the same direction. The main measure is every passage found at k=5, chosen before the run, except in experiment 4, which says why.
 
 | Experiment | Every passage found, k=5 | At k=10 | Refusal eval, right outcome | Effect | Kept? |
 | --- | --- | --- | --- | --- | --- |
@@ -143,6 +143,7 @@ One change at a time, compared question by question with the starting point abov
 | 1. Embed each chunk with its page title and headings | 23/29 (better: Q30; worse: Q8, Q21; p=1.00) | 26/29 (worse: Q14, Q22; p=0.50) | 35/38 (better: Q16, Q20; worse: Q14, Q33; p=1.00) | No clear effect | No, off by default |
 | 2. Chunk size and overlap, three other settings | See below: measured at equal text, not equal k | | Not run | None better; 400 / 50 looks worse | No, 800 / 100 stays |
 | 3. Merge keyword search into vector search | 20/29 (better: Q30; worse: Q6, Q7, Q8, Q18, Q21; p=0.22) | 26/29 (worse: Q2, Q14; p=0.50) | 35/38 (no question changed) | No clear effect | No, off by default |
+| 4. Rerank the top 20 with a small model | 25/29 (better: Q2, Q14, Q30; worse: Q8, Q21; p=1.00). Main measure, k=3: 22/29, up from 17 (7 better, 2 worse; p=0.18) | 28/29 (no question changed) | 33/38 (worse: Q13, Q33; p=0.50) | No clear effect | No, off by default |
 | 6. Prompt wording for Q9, Q16, Q17 and Q20, nine versions | Not run: search is unchanged | Not run | 35/38 to 37/38 | Fixes came with new mistakes | No, prompt unchanged |
 
 **Experiment 1 (22 December 2026):**
@@ -180,7 +181,19 @@ To repeat it, set `size`, `overlap` and a new store path in `config.yaml`, run `
 
 To repeat it, set `hybrid: true` under `search` in `config.yaml` and run both evals.
 
-**Experiment 6 (22 December 2026): prompt wording for four wrong answers.** None of the nine wordings passed, so the prompt is unchanged. Run before experiments 4 and 5.
+**Experiment 4 (22 December 2026): a reranker.** No clear effect. It looks promising at three passages, but refusals got slightly worse, so it is off by default.
+
+- **What was tried:** vector search finds 20 chunks, then a small model, `bge-reranker-v2-m3`, reads each one with the question and puts them in a new order. The answer model still gets the best 10.
+- **Main measure, k=3, chosen before the run:** at k=5 only five questions had room to improve, too few to reach p < 0.05. At k=3 there were twelve.
+- **What it helped:** at k=3, seven questions got better (Q1, Q2, Q5, Q6, Q26, Q30, Q47) and two got worse (Q18, Q21). That could still be chance.
+- **What it cost:** Q13 was wrongly refused, although both its passages were in the top 3, and Q33 was answered when it should have been refused. At k=10 the search was already finding nearly everything, so there was little to gain.
+- **Time:** about 0.25 seconds for 20 chunks on a laptop GPU, but about 5 seconds on its processor. With the answer model loaded as well, 7.5 of the 8 GB of GPU memory was in use.
+- **Processor and GPU differ slightly:** k=3 came out the same on both, but at k=5 the processor scored 24/29. The table uses the GPU run.
+- **Setup:** code at `d0b9c46`; `bge-reranker-v2-m3-Q8_0.gguf` from `gpustack/bge-reranker-v2-m3-GGUF` (Apache 2.0, SHA-256 starting `a43c7c9b11a4`); snapshot `e02cfff641c9`, golden set `9a7410418b7e`. The starting point was run again first and gave the same results.
+
+To repeat it, start `llama-server` as shown in `config.example.yaml`, add the `llama-server` provider and the `rerank` role, set `rerank: 20` under `search`, and run both evals. Use `-k 3` with `evals.compare`.
+
+**Experiment 6 (22 December 2026): prompt wording for four wrong answers.** None of the nine wordings passed, so the prompt is unchanged.
 
 - **What was tried:** one general sentence at a time, three wordings for each of three aims. Q17: stop reversing the passport rule. Q9 and Q16: refuse when the sources only cover a related case. Q20: use a source that says it also covers the islands.
 - **The test, agreed before the runs:** the question must come right, along with at least three of four rewordings of it. No other development question may get worse, including by losing a condition or gaining a mistake.

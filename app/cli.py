@@ -17,9 +17,9 @@ from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
 from app.live import LiveConfigError
 from app.live_data import LiveDataError, load_live_data
-from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config, require_local
+from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, Reranker, build_embedder, build_generator, build_reranker, check_role, load_config, require_local
 from app.snapshot import SnapshotError, check_manifest, write_manifest
-from app.rag import RetrievalError, retrieve
+from app.rag import RetrievalError, depth, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
 from app.train_times import TrainTimes, load_timetable_source
@@ -144,6 +144,14 @@ def open_index(store_path: Path, embedder: Embedder) -> SQLiteStore:
     return SQLiteStore(store_path, embedder.index_name)
 
 
+def configured_reranker(config: Config | None) -> Reranker | None:
+    """The reranker, once its server answers, or None when reranking is off."""
+    reranker = build_reranker(config)
+    if reranker:
+        print(check_role(config.role("rerank"), probe=True))
+    return reranker
+
+
 def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str], Answer]:
     """Check the index and the models now, and return a function that answers one question.
 
@@ -153,7 +161,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
     embedder, store_path, config = embedder_and_index(corpus, args)
     min_score = config.role("embed").min_score if config else None  # the hash embedder's scores are on another scale
     community, hybrid = community_ids(corpus), bool(config and config.hybrid)
-    shareable = shareable_ids(corpus)
+    shareable, reranker = shareable_ids(corpus), configured_reranker(config)
     open_index(store_path, embedder).close()
     if generator is None:
         config = config or load_config(args.config)
@@ -164,7 +172,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
         store = open_index(store_path, embedder)
         try:
             return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid,
-                                   shareable)
+                                   shareable, reranker)
         finally:
             store.close()
 
@@ -251,9 +259,11 @@ def _ask(corpus: Path, args, generator: Generator | None) -> int:
 
 def _search(corpus: Path, args) -> int:
     embedder, store_path, config = embedder_and_index(corpus, args)
+    reranker = configured_reranker(config)
     store = open_index(store_path, embedder)
     try:
-        results = retrieve(args.question, store, embedder, args.k, hybrid=bool(config and config.hybrid))
+        found = retrieve(args.question, store, embedder, depth(args.k, reranker), hybrid=bool(config and config.hybrid))
+        results = rerank(args.question, found, reranker, args.k)
     finally:
         store.close()
     for result in results:

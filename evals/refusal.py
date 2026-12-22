@@ -13,11 +13,11 @@ from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED, SYSTEM_PROMPT, Answer, answer_question
 from app.live_data import load_live_data
-from app.providers import Embedder, Generator
+from app.providers import Embedder, Generator, Reranker
 from app.snapshot import check_manifest
 from app.sources import community_ids, shareable_ids
 from app.store import Store
-from evals.common import check_index, file_hash, proportion, select_rows
+from evals.common import check_index, describe_search, file_hash, proportion, select_rows
 
 ANSWER, REFUSE = "answer", "refuse"
 
@@ -64,6 +64,7 @@ def evaluate(
     data_root: str | Path = "data",
     include_unverified: bool = False,
     hybrid: bool = False,
+    reranker: Reranker | None = None,
 ) -> tuple[dict, list[RefusalResult]]:
     """Ask every eligible golden question. Rows marked "unclear" and held-out rows are left out."""
     corpus_dir = Path(corpus_dir)
@@ -75,7 +76,7 @@ def evaluate(
     for row in rows:
         started = time.perf_counter()
         answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid,
-                                 shareable)
+                                 shareable, reranker)
         seconds = time.perf_counter() - started
         usage = getattr(generator, "last_usage", None) or {}
         results.append(RefusalResult(row["id"], row["question"], row["verified"] == "yes",
@@ -92,7 +93,7 @@ def evaluate(
         "generation_model": generator.model_name,
         "k": k,
         "min_score": min_score,
-        "search": "hybrid" if hybrid else "vector",
+        "search": describe_search(hybrid, reranker),
         "publishable": all(result.verified for result in results),
         "unverified_skipped": skipped,
         **summarise(results),
