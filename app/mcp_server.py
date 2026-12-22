@@ -99,7 +99,9 @@ class _Documents:
             with self._one_at_a_time, contextlib.redirect_stdout(sys.stderr):  # stdout belongs to the protocol
                 if self._ask is None:
                     self._ask = self._open()
-                answer = self._ask(question)
+                ask, self._ask = self._ask, None  # kept only if it works, so a failure means opening again
+                answer = ask(question)
+                self._ask = ask
         except (ConfigError, ProviderError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return self._failed("cannot answer now: the server's log has the reason")

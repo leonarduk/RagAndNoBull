@@ -127,6 +127,24 @@ def test_ask_documents_checks_the_question_before_opening_anything(tmp_path, que
     assert result.is_error
 
 
+def test_documents_are_opened_again_only_after_a_failed_answer(tmp_path):
+    opened, replies = [], [Answer(LIVE_DATA, "One.", ""), ProviderError("down"), Answer(LIVE_DATA, "Three.", "")]
+
+    def open_documents():
+        opened.append(True)
+
+        def ask(question):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        return ask
+
+    call = ("ask_documents", {"question": "Is it open?"})
+    _, results = session(tmp_path, call, call, call, documents=open_documents)
+    assert [result.is_error for result in results] == [False, True, False] and len(opened) == 2
+
+
 def test_nothing_printed_while_answering_reaches_stdout(tmp_path, capsys):
     def open_documents():
         print("opening")
