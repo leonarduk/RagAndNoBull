@@ -6,10 +6,12 @@ judge) is assigned a profile and a model name. Model names live in configuration
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +32,20 @@ class ConfigError(Exception):
 
 class ProviderError(Exception):
     """A provider call failed or the server is not reachable."""
+
+
+def on_this_computer(url: str) -> bool:
+    """Whether a server address certainly points at this computer. Anything unclear counts as no."""
+    try:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        return host == "localhost" or ipaddress.ip_address(host).is_loopback
+    except ValueError:  # not a valid address, or a name that is not localhost
+        return False
+
+
+def is_hosted(client: object) -> bool:
+    """Whether what this embedder or generator is given leaves the computer. One that does not say counts as hosted."""
+    return getattr(client, "hosted", True) is not False
 
 
 @dataclass(frozen=True)
@@ -62,6 +78,12 @@ class RoleAssignment:
     add_headings: bool = False  # embed role only: embed each chunk with its page title and headings in front
     min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
+
+    @property
+    def hosted(self) -> bool:
+        """Decided by the server's address, not its name. Ollama runs models tagged "cloud" on its own servers, even
+        when it is called on this computer."""
+        return not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -155,6 +177,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 
 class Embedder(Protocol):
     model_name: str
+    hosted: bool  # texts leave this computer; see is_hosted
     index_name: str  # what the store records: the model plus anything else that changes document vectors
     add_headings: bool  # ingest puts the page title and headings in front of each chunk before embedding it
 
@@ -167,9 +190,24 @@ class Embedder(Protocol):
 
 class Generator(Protocol):
     model_name: str
+    hosted: bool  # messages leave this computer; see is_hosted
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         """Return the model's reply text for chat-style messages."""
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict | None  # None when the model did not write valid JSON
+
+
+class ToolModel(Protocol):
+    model_name: str
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        """Return the tools the model wants to use next, or an empty list when it is done."""
 
 
 # ---------------------------------------------------------------- OpenAI-compatible client
@@ -178,8 +216,10 @@ class Generator(Protocol):
 def _urllib_transport(url: str, headers: dict, payload: dict | None, timeout: float = 120) -> dict:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers, method="GET" if payload is None else "POST")
+    # A proxy set in the environment would carry text meant for a server on this computer to another one.
+    handlers = [urllib.request.ProxyHandler({})] if on_this_computer(url) else []
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")[:300]
@@ -192,6 +232,7 @@ class _OpenAICompat:
     def __init__(self, assignment: RoleAssignment, transport: Transport | None = None):
         self.assignment = assignment
         self.model_name = assignment.model
+        self.hosted = assignment.hosted
         self._transport = transport or _urllib_transport
 
     def _call(self, path: str, payload: dict | None) -> dict:
@@ -234,7 +275,21 @@ class OpenAIGenerator(_OpenAICompat):
     last_usage: dict | None = None  # token counts the server reported for the latest reply
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
-        payload = {"model": self.model_name, "messages": messages, "temperature": temperature}
+        message = self._chat({"messages": messages, "temperature": temperature})
+        if "content" not in message:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape")
+        return message["content"]
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        """The tools the model wants to use next, or none. Its own words are dropped: only its choices are used."""
+        message = self._chat({"messages": messages, "tools": tools, "temperature": temperature})
+        try:
+            return [_tool_call(call) for call in message.get("tool_calls") or []]
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+    def _chat(self, payload: dict) -> dict:
+        payload = {"model": self.model_name, **payload}
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         self.last_usage = None  # a failed call must not leave the previous reply's counts behind
@@ -244,9 +299,26 @@ class OpenAIGenerator(_OpenAICompat):
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
                                     "use a larger context window, fewer chunks or, for a thinking model, reasoning_effort: none")
-            return reply["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as exc:
+            return dict(reply["choices"][0]["message"])
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+
+def _tool_call(call: dict) -> ToolCall:
+    arguments = call["function"]["arguments"]
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except ValueError:
+            arguments = None
+    return ToolCall(str(call.get("id") or ""), str(call["function"]["name"]), arguments if isinstance(arguments, dict) else None)
+
+
+def require_local(assignment: RoleAssignment) -> None:
+    """Refuse a model that runs somewhere else, for work that involves personal details."""
+    if assignment.hosted:
+        raise ConfigError(f"{assignment.describe()}: this needs a model that runs on this computer, "
+                          "because it handles personal details")
 
 
 def check_role(assignment: RoleAssignment, probe: bool = False, transport: Transport | None = None) -> str:
@@ -284,6 +356,7 @@ class HashEmbedder:
     """
 
     add_headings = False
+    hosted = False
 
     def __init__(self, dim: int = 256):
         self.dim = dim
@@ -308,6 +381,8 @@ class HashEmbedder:
 class FakeGenerator:
     """Returns scripted replies and records the messages it was given."""
 
+    hosted = False
+
     def __init__(self, replies: Sequence[str] | Callable[[list[dict]], str] = ("ok",), model_name: str = "fake-model"):
         self.model_name = model_name
         self.calls: list[list[dict]] = []
@@ -321,3 +396,19 @@ class FakeGenerator:
         reply = self._replies[min(self._index, len(self._replies) - 1)]
         self._index += 1
         return reply
+
+
+class FakeToolModel:
+    """Makes scripted tool calls, given as (name, arguments) pairs per turn, and records what it was shown."""
+
+    def __init__(self, *turns: Sequence[tuple[str, dict | None]] | Exception, model_name: str = "fake-model"):
+        self.model_name = model_name
+        self.calls: list[list[dict]] = []
+        self._turns = list(turns)
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        self.calls.append([dict(message) for message in messages])
+        turn = self._turns.pop(0) if self._turns else []
+        if isinstance(turn, Exception):
+            raise turn
+        return [ToolCall(f"call-{len(self.calls)}-{i}", name, arguments) for i, (name, arguments) in enumerate(turn)]

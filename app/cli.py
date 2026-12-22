@@ -1,5 +1,5 @@
 """Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
-ask <corpus> <question> | serve <corpus>."""
+ask <corpus> <question> | serve <corpus> | mcp <corpus> | agent <corpus> <request>."""
 from __future__ import annotations
 
 import argparse
@@ -8,17 +8,22 @@ from pathlib import Path
 from textwrap import shorten
 from typing import Callable
 
+from app.agent_settings import AgentConfigError
 from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, Answer, answer_question
 from app.api import AskServer
+from app.approval import Ask, ask_at_keyboard
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
+from app.live import LiveConfigError
 from app.live_data import LiveDataError, load_live_data
-from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
+from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config, require_local
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
-from app.sources import community_ids, corpus_raw_dir, load_sources
+from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
+from app.train_times import TrainTimes, load_timetable_source
+from app.weather import Weather, load_weather_source
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,7 +60,12 @@ def _parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="answer questions over HTTP, on this computer only: POST /ask")
     serve.add_argument("corpus")
     serve.add_argument("--port", type=int, default=8000)
-    for command in (ask, serve):
+    mcp = sub.add_parser("mcp", help="offer live train times, weather and cited answers to an AI assistant, over stdin and stdout")
+    mcp.add_argument("corpus")
+    agent = sub.add_parser("agent", help="look up what a trip needs and write a report, asking before it saves anything")
+    agent.add_argument("corpus")
+    agent.add_argument("request", help="the trip in plain words; leave out names, passport numbers and booking references")
+    for command in (ask, serve, mcp, agent):
         command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
         command.add_argument("--config", default="config.yaml")
         command.add_argument("--data-root", default="data")
@@ -64,7 +74,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, opener: Opener | None = None, generator: Generator | None = None) -> int:
+def main(argv: list[str] | None = None, opener: Opener | None = None, generator: Generator | None = None,
+         ask: Ask = ask_at_keyboard) -> int:
     args = _parser().parse_args(argv)
     corpus = Path(args.corpus)
     try:
@@ -82,8 +93,13 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _ask(corpus, args, generator)
         if args.command == "serve":
             return _serve(corpus, args, generator)
+        if args.command == "mcp":
+            return _mcp(corpus, args, generator)
+        if args.command == "agent":
+            return _agent(corpus, args, generator, ask)
         return _ingest(corpus, args)
-    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
+    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
+            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -137,6 +153,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
     embedder, store_path, config = embedder_and_index(corpus, args)
     min_score = config.role("embed").min_score if config else None  # the hash embedder's scores are on another scale
     community, hybrid = community_ids(corpus), bool(config and config.hybrid)
+    shareable = shareable_ids(corpus)
     open_index(store_path, embedder).close()
     if generator is None:
         config = config or load_config(args.config)
@@ -146,7 +163,8 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
     def ask(question: str) -> Answer:
         store = open_index(store_path, embedder)
         try:
-            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid)
+            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid,
+                                   shareable)
         finally:
             store.close()
 
@@ -168,6 +186,42 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
         except KeyboardInterrupt:
             print("stopped")
     return 0
+
+
+def _mcp(corpus: Path, args, generator: Generator | None) -> int:
+    tool_server(corpus, args, generator).run()
+    return 0
+
+
+def tool_server(corpus: Path, args, generator: Generator | None):
+    """The MCP server with every tool this corpus has. The command and the agent both use it."""
+    try:
+        from app.mcp_server import build_server
+    except ImportError as exc:
+        raise ConfigError(f"the MCP server and the agent need the optional packages (pip install -e '.[mcp]'), in a virtual "
+                          f"environment if another program needs an older mcp: {exc}") from exc
+    live_data = load_live_data(corpus)
+    message = live_data.message if live_data else "Check the operator's website."
+    trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live", message)
+    weather_source = load_weather_source(corpus)
+
+    def open_documents() -> Callable[[str], Answer]:
+        """Called on the first question, so train times work without the index and models."""
+        return build_ask(corpus, args, generator)
+
+    return build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None)
+
+
+def _agent(corpus: Path, args, generator, ask: Ask) -> int:
+    server = tool_server(corpus, args, generator)  # first, because it says so when the optional packages are missing
+    from app import agent_run
+    if generator is None:
+        config = load_config(args.config)
+        for role in ("generate",) if args.embedder == "hash" else ("embed", "generate"):
+            require_local(config.role(role))
+        print(check_role(config.role("generate"), probe=True))
+        generator = build_generator(config)
+    return agent_run.run(args.request, corpus, Path(args.data_root) / corpus.name, generator, server, ask)
 
 
 def _ask(corpus: Path, args, generator: Generator | None) -> int:

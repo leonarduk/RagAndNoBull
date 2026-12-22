@@ -43,8 +43,8 @@ def test_golden_passages_match_answerability_and_licences(corpus):
         named = {part.split(":")[0].strip() for part in row["expected_source"].split(";")}
         for passage in (p for alternatives in needed for p in alternatives):
             assert passage.source_id in named, f"golden row {row['id']} quotes a source it does not name"
-            if entries[passage.source_id].licence.startswith("None stated"):
-                assert passage.sha256, f"golden row {row['id']} copies text from {passage.source_id}, which has no licence"
+            if not entries[passage.source_id].licence_verified:
+                assert passage.sha256, f"golden row {row['id']} copies text from {passage.source_id}, whose licence is not verified"
 
 
 @pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
@@ -54,3 +54,10 @@ def test_live_data_settings_do_not_refuse_answerable_golden_questions(corpus):
         pytest.skip("no live-data settings or golden set")
     refused = [row["id"] for row in load_golden(corpus) if row["answerable"] == "yes" and rules.matches(row["question"])]
     assert refused == []
+
+
+@pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
+def test_sources_without_reuse_terms_stay_on_this_computer(corpus):
+    for entry in load_sources(corpus / "sources.yaml"):
+        if entry.licence.startswith(("None stated", "All rights reserved")):
+            assert entry.local_only, f"{entry.id} has no licence to reuse it, so mark it local_only"

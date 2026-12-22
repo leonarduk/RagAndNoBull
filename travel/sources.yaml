@@ -4,6 +4,7 @@
 # checked_on is the date the licence was last checked. The retrieval date of each
 # document is written by the download script when it fetches the page.
 # licence_verified: false means the licence has not been confirmed from the publisher.
+# local_only: true means its text is never sent to a model on another computer.
 # community: true means volunteers write it, so the other sources win when they disagree.
 
 sources:
@@ -12,9 +13,9 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/spain/entry-requirements
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Page footer states all content is under the OGL v3.0 except where otherwise stated
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
-    checked_on: 2026-12-21
+    checked_on: 2026-12-22
     commit_text: false
     notes: Changes often (EES and Schengen entry rules). Stale-risk source.
 
@@ -23,9 +24,9 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/spain/safety-and-security
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: fcdo-spain-warnings
@@ -33,9 +34,9 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/spain/warnings-and-insurance
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: fcdo-portugal-entry
@@ -43,9 +44,9 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/portugal/entry-requirements
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
     notes: Also covers Madeira, Porto Santo and the Azores.
 
@@ -54,9 +55,9 @@ sources:
     url: https://www.gov.uk/foreign-travel-advice/portugal
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
-    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: wikivoyage-portugal
@@ -65,9 +66,9 @@ sources:
     publisher: Wikivoyage contributors
     community: true
     licence: CC BY-SA 4.0
-    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
+    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft and the page footer, which adds that the article is partly based on CC BY-SA 3.0 work from other websites
     licence_verified: true
-    checked_on: 2026-12-21
+    checked_on: 2026-12-22
     commit_text: false
     notes: Share-alike. Keep attribution if any text is ever quoted in the repo. Community-written, so on entry rules the official sources take precedence (its passport-validity advice conflicts with fcdo-portugal-entry).
 
@@ -77,61 +78,63 @@ sources:
     publisher: Wikivoyage contributors
     community: true
     licence: CC BY-SA 4.0
-    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft
+    licence_evidence: https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft and the page footer, which adds that the article is partly based on CC BY-SA 3.0 work from other websites
     licence_verified: true
-    checked_on: 2026-12-21
+    checked_on: 2026-12-22
     commit_text: false
     notes: Share-alike. Community-written, so official sources take precedence on entry rules.
 
   - id: renfe-luggage
+    local_only: true
     title: Renfe, carrying luggage on the train
     url: https://www.renfe.com/es/en/travel/informacion-util/luggage/politica-de-equipajes
     publisher: Renfe Viajeros
-    licence: None stated (treat as all rights reserved)
-    licence_evidence: No copyright or reuse statement found in the page text
+    licence: All rights reserved (reuse needs express authorisation from Renfe)
+    licence_evidence: Page footer states all rights reserved; https://www.renfe.com/es/en/ayuda/informacion-legal-viajeros/nuestra-web forbids use, reproduction, distribution and transformation of the site's contents without express authorisation
     licence_verified: false
-    checked_on: 2026-12-21
+    checked_on: 2026-12-22
     commit_text: false
-    notes: URL only. Check the site's terms and robots rules before fetching automatically. Rules differ for Avlo and for Catalonia trains.
+    notes: URL only. The robots file allows fetching, but the site's terms do not allow reuse without authorisation. Rules differ for Avlo and for Catalonia trains.
 
   - id: renfe-special-luggage
+    local_only: true
     title: Renfe, special luggage
     url: https://www.renfe.com/es/en/travel/useful-information/luggage/equipajes-especiales
     publisher: Renfe Viajeros
-    licence: None stated (treat as all rights reserved)
-    licence_evidence: Not yet checked
+    licence: All rights reserved (reuse needs express authorisation from Renfe)
+    licence_evidence: Page footer states all rights reserved; https://www.renfe.com/es/en/ayuda/informacion-legal-viajeros/nuestra-web forbids use, reproduction, distribution and transformation of the site's contents without express authorisation
     licence_verified: false
-    checked_on: 2026-12-21
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: eu-rail-passenger-rights
     title: Your Europe, rail passenger rights
     url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/index_en.htm
     publisher: European Commission (Your Europe)
-    licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence: CC BY 4.0
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: eu-rail-faq
     title: Your Europe, rail passenger rights FAQ
     url: https://europa.eu/youreurope/citizens/travel/passenger-rights/rail/faq/indexamp_en.htm
     publisher: European Commission (Your Europe)
-    licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence: CC BY 4.0
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
 
   - id: eu-your-europe-eu-nationals
     title: Your Europe, travel documents for EU nationals
     url: https://europa.eu/youreurope/passport_en
     publisher: European Commission (Your Europe)
-    licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence: CC BY 4.0
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
     notes: Used for mixed-passport group questions.
 
@@ -139,10 +142,10 @@ sources:
     title: Your Europe, travel documents for non-EU family members
     url: https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-family
     publisher: European Commission (Your Europe)
-    licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence: CC BY 4.0
+    licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
     notes: Used for mixed-passport group questions. The page links country-specific rules; check the Spain and Portugal ones.
 
@@ -150,10 +153,10 @@ sources:
     title: European Commission, Entry Exit System fully operational, who is exempt
     url: https://home-affairs.ec.europa.eu/news/entry-exit-system-fully-operational-10-april-2026-who-exempt-2026-07-27_en
     publisher: European Commission, Migration and Home Affairs
-    licence: CC BY 4.0 (likely, under the Commission reuse policy)
-    licence_evidence: The page links https://commission.europa.eu/legal-notice_en, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated (read 2026-12-21)
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence: CC BY 4.0
+    licence_evidence: The page links https://commission.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
     notes: Dated 27 July 2026 and may be superseded. Stale-risk source.
 
@@ -162,7 +165,7 @@ sources:
     url: https://www.gov.uk/guidance/eu-entryexit-system
     publisher: UK Government
     licence: Open Government Licence v3.0
-    licence_evidence: Footer of the page downloaded on 2026-12-21 states OGL v3.0 except where otherwise stated
-    licence_verified: false
-    checked_on: 2026-12-21
+    licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
+    licence_verified: true
+    checked_on: 2026-12-22
     commit_text: false
