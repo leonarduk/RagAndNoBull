@@ -50,7 +50,16 @@ The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `reject
 
 Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found and the token counts. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
 
-Traces are deleted after 30 days. To change that, or to turn tracing off, edit `tracing` in `config.yaml`. There is no command to read a trace yet. Traces are made with [OpenTelemetry](https://opentelemetry.io/), but nothing is sent anywhere.
+Traces are deleted after 30 days. To change that, or to turn tracing off, edit `tracing` in `config.yaml`. Traces are made with [OpenTelemetry](https://opentelemetry.io/), but nothing is sent anywhere.
+
+To see why a question was answered or refused, list the recent ones, then add an id from the list:
+
+```
+python -m app traces travel
+python -m app traces travel 26de53c8
+```
+
+The list shows the time, the command used and the question's length, because the question itself is not saved.
 
 ## Live train times and weather
 

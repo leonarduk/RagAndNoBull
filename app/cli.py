@@ -1,5 +1,6 @@
 """Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
-ask <corpus> <question> | serve <corpus> | mcp <corpus> | agent <corpus> <request>."""
+ask <corpus> <question> | serve <corpus> | mcp <corpus> | agent <corpus> <request> |
+traces <corpus> [<id>]."""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +25,8 @@ from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifes
 from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
-from app.trace import MODEL, PROVIDER, TraceStore, Tracing
+from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
+from app.trace_text import NO_TEXT, list_text, trace_text
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
 
@@ -68,6 +70,13 @@ def _parser() -> argparse.ArgumentParser:
     agent = sub.add_parser("agent", help="look up what a trip needs and write a report, asking before it saves anything")
     agent.add_argument("corpus")
     agent.add_argument("request", help="the trip in plain words; leave out names, passport numbers and booking references")
+    traces = sub.add_parser("traces", help="list recent questions, or show what happened to one and why",
+                            description=f"List recent questions, or show what happened to one and why. {NO_TEXT}")
+    traces.add_argument("corpus")
+    traces.add_argument("id", nargs="?", help="the id from the list, or its first characters")
+    traces.add_argument("-n", type=_positive, default=20, help="how many to list (default 20)")
+    traces.add_argument("--config", default="config.yaml")
+    traces.add_argument("--data-root", default="data")
     for command in (ask, serve, mcp, agent):
         command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
         command.add_argument("--config", default="config.yaml")
@@ -75,6 +84,12 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--embedder", choices=["configured", "hash"], default="configured",
                              help="must match the embedder the index was built with")
     return parser
+
+
+def _positive(text: str) -> int:
+    if not (text.isascii() and text.isdigit() and int(text)):
+        raise argparse.ArgumentTypeError(f"must be a whole number, 1 or more, not '{text}'")
+    return int(text)
 
 
 def main(argv: list[str] | None = None, opener: Opener | None = None, generator: Generator | None = None,
@@ -100,9 +115,11 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _mcp(corpus, args, generator)
         if args.command == "agent":
             return _agent(corpus, args, generator, ask)
+        if args.command == "traces":
+            return _traces(corpus, args)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
-            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch) as exc:
+            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch, TraceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -155,14 +172,19 @@ def configured_reranker(config: Config | None) -> Reranker | None:
     return reranker
 
 
-def open_tracing(corpus: Path, args, config: Config | None = None) -> Tracing:
-    """Tracing as config.yaml sets it. Old traces are deleted now, also when tracing is off."""
+def _trace_store(corpus: Path, args, config: Config | None = None) -> tuple[TraceStore, bool]:
+    """Where the traces are, and whether tracing is on."""
     if config is None and Path(args.config).exists():
         config = load_config(args.config)
     config = config or Config({}, {})  # the hash embedder works without a config.yaml
-    store = TraceStore(Path(args.data_root) / corpus.name / "traces.sqlite", config.keep_traces_days)
+    return TraceStore(Path(args.data_root) / corpus.name / "traces.sqlite", config.keep_traces_days), config.tracing
+
+
+def open_tracing(corpus: Path, args, config: Config | None = None) -> Tracing:
+    """Tracing as config.yaml sets it. Old traces are deleted now, also when tracing is off."""
+    store, on = _trace_store(corpus, args, config)
     store.delete_old()
-    return Tracing(store if config.tracing else None)
+    return Tracing(store if on else None)
 
 
 def _trace_settings(corpus: Path, args, embedder: Embedder, generator: Generator, min_score: float | None, search: str) -> dict:
@@ -301,6 +323,27 @@ def _search(corpus: Path, args) -> int:
         print(f"{result.rank}. {result.score:.3f}  {result.title} (retrieved {result.retrieved_on})")
         print(f"   {result.url}  chunk {result.chunk_index}")
         print("   " + shorten(result.text, width=300, placeholder=" ..."))
+    return 0
+
+
+def _traces(corpus: Path, args) -> int:
+    """Only reads: it does not even delete old traces."""
+    store, on = _trace_store(corpus, args)
+    if not on:
+        print("Tracing is off in the configuration, so new questions are not recorded.")
+    if args.id:
+        found = store.find(args.id)
+        if len(found) > 1:
+            raise TraceError(f"{len(found)} traces begin with '{args.id}': give more of the id")
+        trace = store.read(found[0]) if found else None
+        if trace is None and not store.recent(1)[1]:
+            raise TraceError(f"there are no traces for {corpus.name} yet, in {store.path}")
+        if trace is None:
+            raise TraceError(f"no trace begins with '{args.id}'. It may have been deleted: traces are only kept for a set number of days")
+        print(trace_text(trace))
+        return 0
+    traces, total = store.recent(args.n)
+    print(list_text(traces, total) if traces else f"No traces for {corpus.name} yet, in {store.path}. Each question you ask leaves one.")
     return 0
 
 

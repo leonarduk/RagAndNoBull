@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 3 (tracing) are now built; guardrail logging and the audit trail are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 4 (tracing) are now built; guardrail logging and the audit trail are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -82,7 +82,7 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 7: tracing
 
-**Tasks 1 to 3 are built**, in `app/trace.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model.
+**Tasks 1 to 4 are built**, in `app/trace.py` and `app/trace_text.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model.
 
 1. **Trace store.** A new `app/trace.py`: a trace with timed steps, saved to SQLite, and deletion by age.
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.

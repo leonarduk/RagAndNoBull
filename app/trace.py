@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS chunks (
 """
 
 
+class TraceError(Exception):
+    """The saved traces cannot be read, or the one asked for is not there."""
+
+
 class TraceStore(SpanExporter):
     """Saves each trace in one go when its question is finished, and deletes traces older than keep_days."""
 
@@ -88,8 +92,37 @@ class TraceStore(SpanExporter):
         except (sqlite3.Error, OSError) as exc:
             print(f"warning: old traces were not deleted: {exc}", file=sys.stderr)
 
+    def recent(self, limit: int) -> tuple[list[dict], int]:
+        """The newest traces, newest first, and how many there are in all."""
+        with self._reading() as db:
+            if db is None:
+                return [], 0
+            ids = [row[0] for row in db.execute("SELECT trace_id FROM traces ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,))]
+            [total] = db.execute("SELECT count(*) FROM traces").fetchone()
+        return [trace for trace in map(self.read, ids) if trace], total
+
+    def find(self, start: str) -> list[str]:
+        """The full ids that begin with these characters."""
+        with self._reading() as db:
+            found = db.execute("SELECT trace_id FROM traces WHERE substr(trace_id, 1, ?) = ?", (len(start), start.lower())) if db else []
+            return [row[0] for row in found]
+
+    @contextmanager
+    def _reading(self) -> Iterator[sqlite3.Connection | None]:
+        """A connection that cannot change the file, or None when there is no file: reading must not create one."""
+        if not self.path.exists():
+            yield None
+            return
+        try:
+            with closing(sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True, timeout=self._timeout)) as db:
+                yield db
+        except sqlite3.Error as exc:
+            raise TraceError(f"cannot read the traces in {self.path}: {exc}") from exc
+
     def read(self, trace_id: str) -> dict | None:
-        with closing(self._open()) as db:
+        with self._reading() as db:
+            if db is None:
+                return None
             trace = db.execute("SELECT started_at, ms, fields FROM traces WHERE trace_id = ?", (trace_id,)).fetchone()
             if trace is None:
                 return None
