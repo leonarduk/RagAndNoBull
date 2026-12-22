@@ -39,7 +39,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Refusal baseline, run 0 (Session 4) | Complete | `README.md`: refused 4/5 that it should, wrongly refused 0/15; misses Q16 |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
-| `/ask` endpoint (Session 4) | Not started |  |
+| `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
 | pgvector store, experiments, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -70,7 +70,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Fourteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
+Fifteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
 
 **Built**
 
@@ -85,21 +85,21 @@ Fourteen modules in `app/` are built, plus the retrieval and refusal evals in `e
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
 | `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
+| `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search` and `ask`, each followed by `<corpus>` (then the question for `search` and `ask`) |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask` and `serve`, each followed by `<corpus>` (then the question for `search` and `ask`) |
 | `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 150 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 174 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (26 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
 
-- API endpoint `/ask` (Session 4).
 - In `evals/`: answer metrics, and the paired comparison of two runs (Session 4 onward).
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A `.github/` workflow running the eval subset and the quality gate (Week 3).
@@ -122,7 +122,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). Sessions 1 to 3 are built, and Session 4 still needs the `/ask` endpoint. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). All four sessions are built; the owner's review note is still to be written. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -149,13 +149,13 @@ Week 1 was planned as four sessions of about 7 hours in total, for early January
 3. **Done:** retrieval eval with recall@k and MRR, using the hit definition in rule 5.
 4. **Done:** run 0 recorded in the README. At k=5 it misses Q2, Q12 and Q22, which all need more than one passage. Consider a larger k for Session 4: k=10 finds everything for 14 of 15, at about twice the text.
 
-### Session 4: cited answers and refusals (about 2.5-3 hours), in progress
+### Session 4: cited answers and refusals (about 2.5-3 hours), built
 
 1. **Done:** `ask` command and answer function: numbered sources, \[1\]-style citations with title, URL, retrieval date, licence and snippet, and an exact not-covered marker. In a hand-read trial with `qwen3.5:9b`, the marker alone declined Q10, Q19, Q24 and Q25 but not Q16, and wrongly declined Q20 (not yet verified). Q14 left out the residence-document condition. `gemma3:4b` was worse: it answered Q16, Q19 and Q24 with irrelevant facts and cited a wrong source for Q4. The citation check cannot catch that. Asked “Do I need a visa for Spain?” without a nationality, `qwen3.5:9b` wrongly extended the British 90-day rule to all “other nationals”: the FCDO chunk does not say it is for British citizens. Add this as a golden question.
 2. **Done:** refusal layers: the live-data check, a relevance cut-off (`min_score`, 0.65 for `nomic-embed-text`), then the model’s not-covered marker. In a hand trial the word check refused Q10, Q24 and Q25 and no answerable golden question, and got 27 of 28 other questions right after one bug fix; it missed “Is my flight to Faro delayed?”, which the model then declined. Still wrong: Q16 is answered “No”, Q20 is declined, and a question about Eurostar luggage gets an explanation with citations instead of “not covered”.
    **Done:** when sources conflict, official ones win. Sources marked `community: true` are listed last and labelled for the model, a one-line rule tells it to follow the others, and `ask` prints a warning whenever an answer cites both kinds. Q26 covers the Portugal passport conflict (not yet verified). Five versions were compared by hand on the golden questions and four extra ones. A longer rule made the model refuse Q6 and repeat its own instructions in Q21. With the chosen one, four of the five conflict questions lead with the official rule, and the fifth (an Australian traveller) leads with Wikivoyage but shows the warning.
    **Watch in the answer evals:** reordering the sources made Q17 say that a passport issued over 10 years ago “could still be valid”, which is wrong. The original answer had it right.
-3. A minimal `/ask` endpoint. Commit: “add /ask endpoint”.
+3. **Done:** a minimal `/ask` endpoint: `python -m app serve travel`, then `POST /ask`. It has no login, so it listens on this computer only.
 4. Tests with `FakeGenerator`: cited answer, refusal on no relevant sources, on live data, and when the model says not covered.
 5. **Done:** refusal eval, including false refusals (rule 6), over verified rows. Run 0 is in the README: it answers Q16, which it should refuse, and wrongly refuses none of the 15 verified answerable questions. Q20 is wrongly refused in debug runs but is not verified, so it is not in that score.
 
@@ -238,7 +238,7 @@ The travel corpus has 15 listed sources and 26 drafted questions; the owner has 
 
 ## Open items, risks and commands
 
-Eight items are open; the first four need the owner, and the rest the agent can take once asked.
+Seven items are open; the first four need the owner, and the rest the agent can take once asked.
 
 **Open items**
 
@@ -247,9 +247,8 @@ Eight items are open; the first four need the owner, and the rest the agent can 
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
-6. Agent, when asked: finish Session 4 (`/ask` endpoint).
-7. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
-8. Agent, Week 2: pgvector store and the second-corpus swap test.
+6. Agent, when asked: add at least 15 more questions, covering every type (Portugal logistics, stale-risk, multi-passage) toward 40-60, after the first 25 are verified.
+7. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
 

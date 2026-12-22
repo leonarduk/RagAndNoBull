@@ -57,6 +57,15 @@ class Answer:
         """Cites both kinds of source, so they may disagree. The model does not always point that out."""
         return len({citation.community for citation in self.citations}) == 2
 
+    @property
+    def community_note(self) -> str:
+        """The warning to show with an answer that mixes both kinds; otherwise empty."""
+        if not self.mixes_community:
+            return ""
+        numbers = [f"[{citation.number}]" for citation in self.citations if citation.community]
+        return (f"{''.join(numbers)} {'is' if len(numbers) == 1 else 'are'} {COMMUNITY_LABEL}. "
+                "Where that differs from the other sources, follow the others.")
+
 
 def build_messages(question: str, chunks: Sequence[RetrievedChunk], community: Collection[str] = ()) -> list[dict]:
     """community holds the ids of sources that lose to the others when they disagree."""
