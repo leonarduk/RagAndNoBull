@@ -13,6 +13,7 @@ from app.live_data import LiveDataError
 from app.providers import ConfigError, Generator, ProviderError, build_generator, check_role, load_config
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
+from app.sources import SourceError
 from app.store import StoreModelMismatch
 from evals import answers, refusal, retrieval
 from evals.common import EvalError
@@ -40,7 +41,7 @@ def main(argv: list[str] | None = None, generator: Generator | None = None, judg
     try:
         return _run(args, generator, judge)
     except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch,
-            EvalError) as exc:
+            SourceError, EvalError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

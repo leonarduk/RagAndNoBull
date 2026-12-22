@@ -18,7 +18,7 @@ from app.live_data import LiveDataError, load_live_data
 from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
-from app.sources import community_ids, corpus_raw_dir, load_sources, shareable_ids
+from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _mcp(corpus, args, generator)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
-            LiveConfigError, StoreModelMismatch) as exc:
+            LiveConfigError, SourceError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

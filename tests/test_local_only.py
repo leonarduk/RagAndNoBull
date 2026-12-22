@@ -196,6 +196,15 @@ def test_the_mark_is_read_strictly(corpus):
             load_sources(path)
 
 
+def test_a_bad_mark_is_a_clear_error_on_the_command_line(corpus, tmp_path, capsys):
+    path = corpus / "sources.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("local_only: true", "local_only: maybe"), encoding="utf-8")
+    common = ["--data-root", str(tmp_path / "data"), "--embedder", "hash"]
+    assert app_main(["ask", str(corpus), "?", *common], generator=FakeGenerator()) == 1
+    assert evals_main([str(corpus), "answers", *common], FakeGenerator(), FakeGenerator()) == 1
+    assert capsys.readouterr().err.count("local_only must be true or false") == 2
+
+
 def test_every_source_behind_the_notes_counts():
     assert expected_sources({"expected_source": "a: part; b", "expected_snippet": "c: text || d: @1-2 sha256:0123456789ab"}) == set("abcd")
     assert expected_sources({"expected_source": "none"}) == set()
