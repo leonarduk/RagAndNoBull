@@ -54,7 +54,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 1. The repo is public and its history is permanent. Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
 2. Public sources only. Each source is listed in its corpus’s `sources.yaml` with licence and retrieval date. Commit URLs and the download script, not documents, unless the licence allows redistribution.
-3. Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only. Real private data stays on local models.
+3. Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only, and never the text of a source marked `local_only: true`. Real private data stays on local models.
 4. `main` only accepts pull requests (GitHub ruleset). Work on a branch, and do not push it, open a pull request or merge without the owner’s explicit instruction.
 5. Do not add a dependency, framework or feature outside the plan without asking. Hand-roll first; compare frameworks later.
 6. Never tune against the held-out golden questions. Run them once, at the end of Week 3.
@@ -67,6 +67,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
 - **Answers:** every answer cites its sources with the retrieval date. A question the sources cannot support gets a refusal. Live-data questions (rule 8) are never answered from documents.
+- **Local-only sources:** a source marked `local_only: true` never goes to a model on another computer. The judge skips the questions that involve one, `ask` stops with a message, and `ingest` reports the source as failed. Skipped questions are counted and left out of the scores.
 - **Traceability:** store the embedding model name with the index (changing it means re-indexing), and log the provider and model on every eval run and results row.
 - **Dependencies:** numpy and PyYAML at runtime, pypdf optional for PDF sources, pytest for tests. HTTP and HTML conversion use the standard library. Config is YAML: `config.example.yaml` is committed, `config.yaml` is git-ignored.
 - **Licence:** PolyForm Noncommercial 1.0.0. Do not change it or add code copied from other projects without checking compatibility.

@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, SYSTEM_PROMPT, Answer, answer_question
+from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED, SYSTEM_PROMPT, Answer, answer_question
 from app.live_data import load_live_data
 from app.providers import Embedder, Generator
 from app.snapshot import check_manifest
-from app.sources import community_ids
+from app.sources import community_ids, shareable_ids
 from app.store import Store
 from evals.common import check_index, file_hash, proportion, select_rows
 
@@ -42,6 +42,11 @@ class RefusalResult:
         return self.refused if self.expected == REFUSE else self.answer.status == ANSWERED
 
     @property
+    def blocked(self) -> bool:
+        """Never put to the model, so neither right nor wrong. Left out of the scores and counted on its own."""
+        return self.answer.status == BLOCKED
+
+    @property
     def outcome(self) -> str:
         """The status, and for "not covered" which step decided it."""
         if self.answer.status == NOT_COVERED:
@@ -65,11 +70,12 @@ def evaluate(
     manifest = check_manifest(corpus_dir, data_root)
     check_index(store, manifest)
     rows, skipped = select_rows(corpus_dir, {"yes", "no"}, include_unverified)
-    live_data, community = load_live_data(corpus_dir), community_ids(corpus_dir)
+    live_data, community, shareable = load_live_data(corpus_dir), community_ids(corpus_dir), shareable_ids(corpus_dir)
     results = []
     for row in rows:
         started = time.perf_counter()
-        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid)
+        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid,
+                                 shareable)
         seconds = time.perf_counter() - started
         usage = getattr(generator, "last_usage", None) or {}
         results.append(RefusalResult(row["id"], row["question"], row["verified"] == "yes",
@@ -95,8 +101,8 @@ def evaluate(
 
 
 def summarise(results: Sequence[RefusalResult]) -> dict:
-    should_refuse = [r for r in results if r.expected == REFUSE]
-    should_answer = [r for r in results if r.expected == ANSWER]
+    should_refuse = [r for r in results if r.expected == REFUSE and not r.blocked]
+    should_answer = [r for r in results if r.expected == ANSWER and not r.blocked]
     refused = [r for r in results if r.refused]
     asked = [r for r in results if r.answer.model]
     tokens = [r.tokens for r in asked if r.tokens is not None]
@@ -105,6 +111,7 @@ def summarise(results: Sequence[RefusalResult]) -> dict:
         "refusal_recall": proportion(sum(r.refused for r in should_refuse), len(should_refuse)),
         "refusal_precision": proportion(sum(r.expected == REFUSE for r in refused), len(refused)),
         "false_refusals": proportion(sum(r.refused for r in should_answer), len(should_answer)),
+        "blocked": sum(r.blocked for r in results),
         "rejected": sum(r.answer.status == REJECTED for r in results),
         "model_calls": len(asked),
         "mean_seconds_per_model_call": round(sum(r.seconds for r in asked) / len(asked), 2) if asked else None,
