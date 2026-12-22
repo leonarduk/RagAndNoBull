@@ -2,7 +2,7 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** The first retrieval and refusal baselines are below; there are no results for answer quality yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+**Status: work in progress.** Retrieval and refusal baselines are below; there are no results for answer quality yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
 
 ## What it is meant to do
 
@@ -51,6 +51,39 @@ The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `reject
 Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIONS.md).
 
 ## Results
+
+### Week 2 starting point: 38 questions (22 December 2026)
+
+Both baselines, run again on all 38 development questions, with the same index, models and settings as run 0. The answer prompt has changed since: it now says to prefer official sources when they conflict. The Week 2 experiments are compared with these numbers. Another 12 questions are held out and have not been run.
+
+**Search:** how often it returns the passages needed to answer a question. Run 0 below explains the measures.
+
+| Top k | Recall@k | Questions with every passage found | 95% interval |
+| --- | --- | --- | --- |
+| 1 | 0.414 | 10/29 | 20-53% |
+| 3 | 0.655 | 17/29 | 41-74% |
+| 5 | 0.908 | 24/29 | 65-92% |
+| 10 | 0.991 | 28/29 | 83-99% |
+
+MRR@10: 0.650.
+
+- **Repeatable:** the 15 questions from run 0 got exactly the same ranks. The 14 added ones scored 12/14 at k=5 and 14/14 at k=10.
+- **Misses at 5:** Q2, Q12, Q14, Q22 and Q30. All five need more than one passage.
+
+**Refusals:** whether it refuses what it should, and answers what it can. This does not check whether the answers are right.
+
+| Measure | Result | 95% interval |
+| --- | --- | --- |
+| Refused, of those that should be | 7/9 | 45-94% |
+| Correct refusals, of all refusals | 7/8 | 53-98% |
+| Wrongly refused, of those with an answer | 1/29 | 1-17% |
+
+- **Should have refused:** Q9, what you can claim for a suitcase lost on a Renfe train, and Q16, whether a mixed UK and EU group can all use the EU passport lane. For Q9 the model gave the EU amounts for registered luggage, but the sources do not say whether they apply on Renfe trains.
+- **Should have answered:** Q20, whether Madeira and the Azores have different entry rules.
+- **Run 0 questions:** all 20 had the same outcome as before, despite the changed prompt.
+- **Cost:** 34 model calls averaging 3.9 seconds and about 2,300 tokens each, on a local model. The other four questions were caught by the live-data word check.
+- **Still small, and probably flattering:** only nine questions should be refused, and some settings were chosen with the first questions in view.
+- **Setup:** snapshot `e02cfff641c9`, golden set `749250788cb1`, prompt `c58b812fb127`; models, chunks per question and cut-off as in run 0.
 
 ### Run 0: retrieval baseline (21 December 2026)
 
