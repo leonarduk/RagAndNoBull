@@ -36,7 +36,8 @@ def build_report(values: Values, settings: AgentSettings, findings: Findings, to
     lines += [f"- {_failure(lookup)}" for lookup in findings.lookups if lookup not in good]
     lines += [f"- {problem}" for problem in findings.problems]
     missing = dict.fromkeys(_line(item) for lookup in findings.lookups for item in lookup.result.get("not_included", ()))
-    lines += [f"- Not included: {item}" for item in missing]
+    if missing:
+        lines.append(f"- Never included in these lookups: {'; '.join(missing)}.")
     if lines[-1] == "":
         lines.append("- Nothing was reported missing.")
     return "\n".join(lines) + "\n"
@@ -89,11 +90,12 @@ def _answer(lookup: Lookup) -> list[str]:
     if result.get("message"):
         lines += ["", f"Note: {_line(result['message'])}"]
     lines.append("")
+    pages: dict[str, list[int]] = {}  # several passages often come from one page
     for source in result["sources"]:
         community = ", written by volunteers" if source["community"] else ""
-        lines.append(_line(f"- [{source['number']}] {source['title']}{community}, retrieved {source['retrieved_on']}, "
-                           f"{source['licence']}: {source['url']}"))
-    return lines
+        page = _line(f"{source['title']}{community}, retrieved {source['retrieved_on']}, {source['licence']}: {source['url']}")
+        pages.setdefault(page, []).append(source["number"])
+    return lines + [f"- {''.join(f'[{number}]' for number in numbers)} {page}" for page, numbers in pages.items()]
 
 
 def _failure(lookup: Lookup) -> str:

@@ -52,6 +52,10 @@ def fill(template: str, values: Values) -> str:
     return _NAME.sub(lambda match: as_text(values.get(match[1], "")), template)
 
 
+def fields_in(template: str) -> list[str]:
+    return _NAME.findall(template)
+
+
 def as_text(value: Value) -> str:
     return value if isinstance(value, str) else ", ".join(value)
 
@@ -79,7 +83,7 @@ def _check(settings: AgentSettings, path: Path) -> None:
             raise AgentConfigError(f"{path}: each must name a list field, not {check.each!r}")
     if not all(isinstance(template, str) for template in templates):
         raise AgentConfigError(f"{path}: titles and lookup inputs must be text")
-    if unknown := {name for template in templates for name in _NAME.findall(template)} - set(types):
+    if unknown := {name for template in templates for name in fields_in(template)} - set(types):
         raise AgentConfigError(f"{path}: no such field: {', '.join(sorted(unknown))}")
     for field in settings.fields:
         if field.type not in TYPES:

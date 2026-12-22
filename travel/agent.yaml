@@ -30,8 +30,12 @@ fields:
   luggage:
     type: text
     description: What the travellers carry, such as "1 large suitcase each" or "a bicycle", only if the request says so
+  other:
+    type: text
+    description: Anything else that could matter for rules, such as a pet, a wheelchair or a child, only if the request says so
 
-# What leaves this computer. Lookups other than questions to the stored documents may only use values from the form.
+# What leaves this computer. Apart from questions to the stored documents, which stay here, a lookup may only use values
+# of the fields that the checks below give to such lookups.
 sent_outside: "The names {origin} and {destination} may be sent to Open-Meteo, for the weather."
 
 # Lookups that are always done. Any that the model did not choose are added. A question counts as chosen when the model
@@ -47,5 +51,8 @@ checks:
     covered_by: [luggage, baggage, bag, suitcase, bicycle, bike]
   - tool: ask_documents
     each: passports
-    inputs: {question: "What should a traveller with a {passports} passport check about their passport before visiting Spain?"}
+    inputs: {question: "What should a traveller check about their passport before visiting Spain? Passport: {passports}."}
     covered_by: [passport, visa, entry]
+  - tool: ask_documents   # no covered_by, so it is always asked: the model overlooked a dog in the eval
+    when: other
+    inputs: {question: "What are the rules on trains in Spain for this: {other}?"}

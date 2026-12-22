@@ -53,10 +53,15 @@ def run_log(path: Path, now: Callable[[], dt.datetime]) -> Log:
     return log
 
 
+async def offered_tools(client: Client) -> list[dict]:
+    """The server's tools in the chat API's format."""
+    return [{"type": "function", "function": {"name": tool.name, "description": tool.description, "parameters": tool.input_schema}}
+            for tool in (await client.list_tools()).tools]
+
+
 async def _look_up(values: Values, settings: AgentSettings, model: ToolModel, server: MCPServer, log: Log) -> Findings:
     async with Client(server) as client:  # in this process: no port is opened
-        tools = [{"type": "function", "function": {"name": tool.name, "description": tool.description, "parameters": tool.input_schema}}
-                 for tool in (await client.list_tools()).tools]
+        tools = await offered_tools(client)
 
         async def call(name: str, inputs: dict) -> dict:
             result = await client.call_tool(name, inputs)

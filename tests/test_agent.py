@@ -58,7 +58,7 @@ def test_the_checklist_adds_what_the_model_missed():
         ("weather_forecast", "model"), ("train_times", "checklist"), ("ask_documents", "checklist"),
         ("ask_documents", "checklist"), ("ask_documents", "checklist")]
     assert ran[1] == ("train_times", FORM)
-    assert "UK passport" in ran[3][1]["question"] and "Irish passport" in ran[4][1]["question"]
+    assert "Passport: UK." in ran[3][1]["question"] and "Passport: Irish." in ran[4][1]["question"]
 
 
 def test_the_checklist_does_not_repeat_what_the_model_asked():
@@ -67,6 +67,11 @@ def test_the_checklist_does_not_repeat_what_the_model_asked():
     findings, _, _ = look(model, FULL)
     assert [lookup.tool for lookup in findings.lookups if lookup.chosen_by == "checklist"] == ["weather_forecast", "ask_documents"]
     assert "Irish" in findings.lookups[-1].inputs["question"]
+
+
+def test_anything_unusual_in_the_form_is_always_asked_about():
+    findings, _, _ = look(FakeToolModel(), {**FORM, "other": "a dog"})
+    assert "a dog" in findings.lookups[-1].inputs["question"]
 
 
 def test_optional_checks_need_their_field():
@@ -90,12 +95,13 @@ def test_the_model_sees_short_results_and_can_follow_up():
     ("weather_forecast", {"place": "Brisa", "date": "2030-01-11", "url": "Alba"}, "inputs must be"),
     ("weather_forecast", {"place": ["Brisa"], "date": "2030-01-11"}, "must be text"),
     ("weather_forecast", {"place": "my passport number is 123", "date": "2030-01-11"}, "confirmed form"),
+    ("weather_forecast", {"place": "a bicycle", "date": "2030-01-11"}, "confirmed form"),  # in the form, but not to be sent
     ("train_times", {**FORM, "date": "2030-01-16"}, "confirmed form"),
     ("ask_documents", {"question": "x" * 301}, "at most 300"),
 ])
 def test_a_choice_that_is_not_allowed_never_runs(name, inputs, reason):
     model = FakeToolModel([(name, inputs)])
-    findings, ran, entries = look(model)
+    findings, ran, entries = look(model, {**FORM, "luggage": "a bicycle"})
     assert (name, inputs) not in ran and all(lookup.chosen_by == "checklist" for lookup in findings.lookups)
     assert entries[0][0] == "refused" and reason in entries[0][1]["reason"]
     assert reason in model.calls[1][-1]["content"]
@@ -131,7 +137,15 @@ def test_the_report_keeps_the_two_kinds_of_evidence_apart():
     assert "- 09:00 to 11:40: FAST 00001, Alba Central to Brisa, 160 minutes" in live and "light rain, 6 to 14 °C" in live
     assert "Looked up 2030-01-08T09:01:00Z" in live and "25 kg" not in live
     assert "> Bags up to 25 kg [1]." in rules and "- [1] Rules, retrieved 2030-01-01, OGL: https://example.test/r" in rules
-    assert "- Not included: fares" in rules
+    assert "- Never included in these lookups: fares; warnings." in rules
+
+
+def test_a_page_cited_twice_is_listed_once():
+    [source] = RESULTS["ask_documents"]["sources"]
+    sources = [source, {**source, "number": 3}, {**source, "number": 4, "url": "https://example.test/other"}]
+    results = {**RESULTS, "ask_documents": {**RESULTS["ask_documents"], "sources": sources}}
+    text = report(look(FakeToolModel([ask("Bags?")]), results=results)[0])
+    assert text.count("- [1][3] Rules") == 1 and text.count("- [4] Rules") == 1
 
 
 def test_refusals_and_failures_are_listed():

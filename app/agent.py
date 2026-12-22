@@ -1,7 +1,7 @@
 """The agent's lookups: the model chooses them, and code decides whether each may run and adds any that were missed.
 
 The model never writes anything the person reads except the questions it asks. Its choices are limited to the lookup
-tools listed here, and to values from the confirmed form, so text hidden in a result can at most cause another lookup.
+tools listed here, and to a few values from the confirmed form, so text hidden in a result can at most cause another lookup.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Sequence
 
-from app.agent_settings import AgentSettings, Check, Values, as_text, fill
+from app.agent_settings import AgentSettings, Check, Values, as_text, fields_in, fill
 from app.providers import ProviderError, ToolModel
 
 # Tools that may run without asking. Any other tool is refused, whatever its description says about itself.
@@ -53,6 +53,7 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
     schemas = {tool["function"]["name"]: tool["function"]["parameters"] for tool in tools if tool["function"]["name"] in LOOKUPS}
     offered = [tool for tool in tools if tool["function"]["name"] in schemas]
     findings = Findings()
+    shareable = _shareable(values, settings)
 
     async def run(tool: str, inputs: dict, chosen_by: str) -> dict:
         started = time.perf_counter()
@@ -71,7 +72,7 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
             replies = []
             for number, choice in enumerate(calls):
                 inputs = {key: value for key, value in (choice.arguments or {}).items() if value not in (None, "")}
-                problem = _problem(choice.name, choice.arguments, inputs, schemas, values, findings)
+                problem = _problem(choice.name, choice.arguments, inputs, schemas, shareable, findings)
                 if problem:
                     log("refused", tool=choice.name, inputs=choice.arguments, reason=problem)
                     reply = {"status": "refused", "message": problem}
@@ -100,7 +101,14 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
     return findings
 
 
-def _problem(name: str, arguments: dict | None, inputs: dict, schemas: dict, values: Values, findings: Findings) -> str | None:
+def _shareable(values: Values, settings: AgentSettings) -> set[str]:
+    """Form values that may go into a lookup that contacts an outside source, such as the destination but not the luggage."""
+    names = {name for check in settings.checks if check.tool != STORED_DOCUMENTS
+             for template in check.inputs.values() for name in fields_in(template)}
+    return {as_text(values[name]).casefold() for name in names if name in values}
+
+
+def _problem(name: str, arguments: dict | None, inputs: dict, schemas: dict, shareable: set[str], findings: Findings) -> str | None:
     """Why a lookup the model chose must not run, or None."""
     if name not in schemas:
         return "there is no such tool"
@@ -112,9 +120,8 @@ def _problem(name: str, arguments: dict | None, inputs: dict, schemas: dict, val
     if not all(isinstance(value, str) and len(value) <= MAX_INPUT for value in inputs.values()):
         return f"each input must be text of at most {MAX_INPUT} characters"
     if name != STORED_DOCUMENTS:
-        confirmed = {as_text(value).casefold() for value in values.values()}
-        if not all(value.casefold() in confirmed for value in inputs.values()):
-            return "use only values from the confirmed form"
+        if not all(value.casefold() in shareable for value in inputs.values()):
+            return "use only the places, dates and times of the confirmed form"
     if any(done.tool == name and done.inputs == inputs for done in findings.lookups):
         return "already looked up"
     if len(findings.lookups) >= MAX_LOOKUPS:

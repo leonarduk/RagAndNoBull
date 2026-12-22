@@ -49,7 +49,7 @@ def agree_form(request: str, settings: AgentSettings, model: ToolModel, ask: Ask
     """The confirmed form, or None when the person stops."""
     for _ in range(MAX_ROUNDS):
         values = understand(request[-MAX_REQUEST:], settings, model, today)
-        question = _question(values, request, settings, today)
+        question = next_question(values, request, settings, today)
         if question:
             typed = ask(f"{question} ").strip()
             if not typed:
@@ -83,7 +83,7 @@ def show_day(day: dt.date) -> str:
     return f"{day:%A} {day.day} {day:%B %Y} ({day.isoformat()})"
 
 
-def _question(values: Values, request: str, settings: AgentSettings, today: dt.date) -> str | None:
+def next_question(values: Values, request: str, settings: AgentSettings, today: dt.date) -> str | None:
     """What to ask the person next: about a doubtful date, or a missing field."""
     for field in settings.fields:
         if field.type == "date" and field.name in values:

@@ -187,11 +187,11 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
 
 
 def _mcp(corpus: Path, args, generator: Generator | None) -> int:
-    _tool_server(corpus, args, generator).run()
+    tool_server(corpus, args, generator).run()
     return 0
 
 
-def _tool_server(corpus: Path, args, generator: Generator | None):
+def tool_server(corpus: Path, args, generator: Generator | None):
     """The MCP server with every tool this corpus has. The command and the agent both use it."""
     try:
         from app.mcp_server import build_server
@@ -212,7 +212,7 @@ def _tool_server(corpus: Path, args, generator: Generator | None):
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
     from app import agent_run  # it needs the optional packages
 
-    server = _tool_server(corpus, args, generator)
+    server = tool_server(corpus, args, generator)
     if generator is None:
         config = load_config(args.config)
         for role in ("generate",) if args.embedder == "hash" else ("embed", "generate"):
