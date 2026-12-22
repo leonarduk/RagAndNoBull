@@ -3,13 +3,15 @@ ask <corpus> <question> | serve <corpus> | mcp <corpus> | agent <corpus> <reques
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
+from dataclasses import replace
 from pathlib import Path
 from textwrap import shorten
 from typing import Callable
 
 from app.agent_settings import AgentConfigError
-from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, Answer, answer_question
+from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
 from app.api import AskServer
 from app.approval import Ask, ask_at_keyboard
 from app.fetch import FetchError, Opener, fetch_source
@@ -18,10 +20,11 @@ from app.ingest import ingest_corpus
 from app.live import LiveConfigError
 from app.live_data import LiveDataError, load_live_data
 from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, Reranker, build_embedder, build_generator, build_reranker, check_role, load_config, require_local
-from app.snapshot import SnapshotError, check_manifest, write_manifest
-from app.rag import RetrievalError, depth, rerank, retrieve
+from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifest
+from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
+from app.trace import MODEL, PROVIDER, TraceStore, Tracing
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
 
@@ -152,6 +155,26 @@ def configured_reranker(config: Config | None) -> Reranker | None:
     return reranker
 
 
+def open_tracing(corpus: Path, args, config: Config | None = None) -> Tracing:
+    """Tracing as config.yaml sets it. Old traces are deleted now, also when tracing is off."""
+    if config is None and Path(args.config).exists():
+        config = load_config(args.config)
+    config = config or Config({}, {})  # the hash embedder works without a config.yaml
+    store = TraceStore(Path(args.data_root) / corpus.name / "traces.sqlite", config.keep_traces_days)
+    store.delete_old()
+    return Tracing(store if config.tracing else None)
+
+
+def _trace_settings(corpus: Path, args, embedder: Embedder, generator: Generator, min_score: float | None, search: str) -> dict:
+    """What every question's trace says about the setup. Settings that evals also save have the same names there."""
+    settings, role = corpus / "settings.yaml", getattr(generator, "assignment", None)
+    return {"corpus": corpus.name, "entry": args.command, "k": args.k, "min_score": min_score, "search": search,
+            "embedding_model": embedder.index_name, MODEL: generator.model_name, PROVIDER: role.profile.name if role else None,
+            "reasoning_effort": role.reasoning_effort or None if role else None,
+            "prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12],
+            "settings_sha256": file_hash(settings) if settings.exists() else None}
+
+
 def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str], Answer]:
     """Check the index and the models now, and return a function that answers one question.
 
@@ -167,14 +190,19 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
         config = config or load_config(args.config)
         print(check_role(config.role("generate"), probe=True))
         generator = build_generator(config)
+    tracing = open_tracing(corpus, args, config)
+    settings = _trace_settings(corpus, args, embedder, generator, min_score, describe_search(hybrid, reranker))
 
     def ask(question: str) -> Answer:
-        store = open_index(store_path, embedder)
-        try:
-            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid,
-                                   shareable, reranker)
-        finally:
-            store.close()
+        with tracing.question(**settings, question_characters=len(question)) as trace:
+            store = open_index(store_path, embedder)
+            try:
+                answer = answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid,
+                                         shareable, reranker, trace)
+            finally:
+                store.close()
+            trace.finish(answer)
+        return replace(answer, trace_id=trace.id)
 
     return ask
 
@@ -197,7 +225,9 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
 
 
 def _mcp(corpus: Path, args, generator: Generator | None) -> int:
-    tool_server(corpus, args, generator).run()
+    server = tool_server(corpus, args, generator)
+    open_tracing(corpus, args)  # deletes old traces now: the documents are only opened when the first question comes
+    server.run()
     return 0
 
 
@@ -223,6 +253,7 @@ def tool_server(corpus: Path, args, generator: Generator | None):
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
     server = tool_server(corpus, args, generator)  # first, because it says so when the optional packages are missing
     from app import agent_run
+    open_tracing(corpus, args)  # as in _mcp
     if generator is None:
         config = load_config(args.config)
         for role in ("generate",) if args.embedder == "hash" else ("embed", "generate"):

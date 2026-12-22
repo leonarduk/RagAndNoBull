@@ -100,6 +100,8 @@ class Config:
     store_path: str = "data/{corpus}/index.sqlite"
     hybrid: bool = False  # merge a keyword search into the vector search
     rerank: int = 0  # how many search results the rerank model puts in a new order; 0 is off
+    tracing: bool = True  # save a trace of each question; see app/trace.py
+    keep_traces_days: int = 30
     raw: dict = field(default_factory=dict, compare=False)
 
     def role(self, name: str) -> RoleAssignment:
@@ -128,6 +130,15 @@ def _flag(where: str, key: str, value: object) -> bool:
     if value is None or isinstance(value, bool):
         return bool(value)
     raise ConfigError(f"{where}: {key} must be true or false, not {value!r}")
+
+
+def _tracing(section: dict) -> dict:
+    """Both settings have a default, so a config.yaml from before tracing still works."""
+    enabled, days = section.get("enabled"), section.get("keep_days")
+    if _count("tracing", "keep_days", 1 if days is None else days) < 1:
+        raise ConfigError("tracing: keep_days must be 1 or more; to stop tracing, set enabled to false")
+    return {"tracing": True if enabled is None else _flag("tracing", "enabled", enabled),
+            "keep_traces_days": 30 if days is None else days}
 
 
 def parse_config(data: dict) -> Config:
@@ -172,6 +183,7 @@ def parse_config(data: dict) -> Config:
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
         hybrid=_flag("search", "hybrid", search.get("hybrid")),
         rerank=_count("search", "rerank", search.get("rerank")),
+        **_tracing(data.get("tracing") or {}),
         raw=data,
     )
 

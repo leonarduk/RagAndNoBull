@@ -81,6 +81,12 @@ def rerank(question: str, chunks: Sequence[RetrievedChunk], reranker: Reranker |
     return [replace(chunk, rank=rank) for rank, chunk in enumerate([*(scored[i] for i in order), *rest][:k], start=1)]
 
 
+def describe_search(hybrid: bool, reranker: Reranker | None) -> str:
+    """How the chunks were found, for traces and saved results."""
+    kind = "hybrid" if hybrid else "vector"
+    return f"{kind}, top {reranker.candidates} reranked by {reranker.model_name}" if reranker else kind
+
+
 def _merge_keywords(question: str, hits: list[SearchHit]) -> list[SearchHit]:
     """Reads every chunk's text for each question, which is fine for a few thousand chunks."""
     scores = bm25(question, [hit.text for hit in hits])

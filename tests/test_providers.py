@@ -233,3 +233,11 @@ def test_choose_tools_returns_nothing_when_the_model_is_done(message):
 def test_choose_tools_rejects_a_malformed_call(calls):
     with pytest.raises(ProviderError, match="unexpected reply"):
         _chooser({"tool_calls": calls}).choose_tools([], [])
+
+
+def test_tracing_is_on_for_30_days_unless_the_config_says_otherwise():
+    settings = [parse_config({"tracing": section} if section else {}) for section in (None, {"enabled": False}, {"keep_days": 7})]
+    assert [(config.tracing, config.keep_traces_days) for config in settings] == [(True, 30), (False, 30), (True, 7)]
+    for section in ({"keep_days": 0}, {"keep_days": "30"}, {"enabled": "no"}):
+        with pytest.raises(ConfigError, match="tracing: "):
+            parse_config({"tracing": section})

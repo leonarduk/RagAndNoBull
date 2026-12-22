@@ -44,7 +44,13 @@ or with curl in a Unix-style shell:
 curl http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{"question": "How long must my passport be valid to enter Portugal?"}'
 ```
 
-The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `rejected` (the model did not cite its sources properly). `answer` is only filled in for `answered`, `message` holds a warning or the reason there is no answer, and `sources` lists each citation with its link, licence and retrieval date. There is no login, so the server only listens on your own computer.
+The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `rejected` (the model did not cite its sources properly). `answer` is only filled in for `answered`, `message` holds a warning or the reason there is no answer, and `sources` lists each citation with its link, licence and retrieval date. `trace_id` names the question's trace (below). There is no login, so the server only listens on your own computer.
+
+## Traces
+
+Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found and the token counts. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
+
+Traces are deleted after 30 days. To change that, or to turn tracing off, edit `tracing` in `config.yaml`. There is no command to read a trace yet. Traces are made with [OpenTelemetry](https://opentelemetry.io/), but nothing is sent anywhere.
 
 ## Live train times and weather
 

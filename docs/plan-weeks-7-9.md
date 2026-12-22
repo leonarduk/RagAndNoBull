@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. No tracing or audit trail is built. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 3 (tracing) are now built; guardrail logging and the audit trail are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -81,6 +81,8 @@ It stays on this computer and out of git, so none of this is a leak. What to do 
 Each task is one reviewable change with its tests. No hours are given, because there is nothing measured to base them on.
 
 ### Week 7: tracing
+
+**Tasks 1 to 3 are built**, in `app/trace.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model.
 
 1. **Trace store.** A new `app/trace.py`: a trace with timed steps, saved to SQLite, and deletion by age.
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.
@@ -306,8 +308,8 @@ What an audit trail needs from the agent, checked against the code:
 | 1 | Store question and answer text? | **Decided**, 22 December 2026 | No, not by default. Revisit if other people use the service, or bad answers keep proving impossible to reproduce |
 | 2 | Are tasks 1 to 3 the Week 3 request logging item? | **Decided**, 22 December 2026 | Yes, build them once |
 | 3 | Write tracing by hand, or add OpenTelemetry? | **Decided**, 22 December 2026 | OpenTelemetry, saving to SQLite on this computer through our own exporter. The recommendation had been to write it by hand |
-| 4 | Is tracing on by default? | Open | Yes, since it holds no text |
-| 5 | How long to keep records? | Open | Traces 30 days; audit files until deleted by hand |
+| 4 | Is tracing on by default? | **Decided**, 22 December 2026 | Yes, since it holds no text |
+| 5 | How long to keep records? | Traces **decided**, 22 December 2026; audit files open | Traces 30 days; audit files until deleted by hand |
 | 6 | If the agent is not built, what happens to Week 9? | No longer needed | The agent is built, so the audit trail goes ahead |
 | 7 | Do Weeks 7-9 belong in this repo? | Settled by `PLAN.md` | Yes: it now says that all of it is part of this repo's plan. Each piece still needs the owner's go-ahead |
 | 8 | What happens to the agent's run log? | Open | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |

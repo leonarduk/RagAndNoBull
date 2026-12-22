@@ -53,6 +53,7 @@ class Answer:
     citations: list[Citation] = field(default_factory=list)  # cited sources only, in number order
     chunks: list[RetrievedChunk] = field(default_factory=list)  # everything found, in the order the model saw it
     problem: str = ""  # why a reply was rejected, or the question blocked
+    trace_id: str = ""  # empty when tracing is off
 
     @property
     def mixes_community(self) -> bool:
