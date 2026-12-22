@@ -33,3 +33,12 @@ A log of the choices made in this project and why. Each row should be something 
 | 2026-12-21 | Report missed refusals and wrong refusals side by side, and count a reply rejected for bad citations as neither an answer nor a refusal | Decided | Refusing everything would score perfectly on missed refusals alone, and an error message is not a clean refusal | |
 | 2026-12-21 | When sources disagree, community-written ones (`community: true` in `sources.yaml`) lose to the others. They are listed last and labelled for the model, and `ask` prints a warning when an answer cites both kinds | Decided | Asked about Portugal, the model led with Wikivoyage's weaker passport rule. A prompt rule alone was unreliable, so the warning does not depend on the model | The answer evals show conflicts still handled badly |
 | 2026-12-22 | Serve `POST /ask` with the standard library's HTTP server, on this computer only, with no login. Refusals return HTTP 200 with a `status` field | Decided | One endpoint does not justify a web framework; without a login it must not be reachable from the network. It also checks the Host and Content-Type headers, so a web page open in the browser cannot call it. A refusal is a correct result, not a server error | It needs to be reachable from other computers, or grows more endpoints |
+| 2026-12-22 | Keep the travel corpus after the end-of-Week-1 review (below) | Decided | 20 of 26 questions are verified, and only a few were hard because the sources were vague or contradictory | More answers turn out to be impossible to verify |
+
+## End of Week 1 review (22 December 2026)
+
+- **Where retrieval fails first:** questions that need several passages. At k=5, search misses part of the evidence for Q2, Q12 and Q22. At k=10 it misses only Q12, where one of four passages is not found at all. For Q1, Q5 and Q17 the right page ranks first, but the full rule is not covered until ranks 3 to 5.
+- **Which questions are hard, and why:** Q12 combines rules from three pages. The sources discuss the topic of Q16 without answering it, and the model answers anyway. Wikivoyage disagrees with official advice on Q17 and Q26. The sources themselves are unclear on Q5 and Q9.
+- **How long source preparation took:** not recorded, so the three-hour limit in the plan was not checked.
+- **First guess for the biggest Week 2 improvement:** chunking, because the right page is often found before the whole rule is. Adding page titles to the embedded text is cheaper, so it still goes first.
+- **Corpus:** keep travel.

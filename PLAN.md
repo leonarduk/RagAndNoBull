@@ -122,7 +122,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 
 ## Week 1: pipeline and first baseline
 
-Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). All four sessions are built; the owner's review note is still to be written. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
+Week 1 was planned as four sessions of about 7 hours in total, for early January 2027. The review added work, so allow about 10-11 hours (estimate). All four sessions are built, and the review note is in `DECISIONS.md`: the travel corpus stays. Done when: a retrieval baseline over verified questions is recorded in the README results table, and a question returns a cited answer with source dates.
 
 ### Session 1: repo setup, decisions, corpus (about 1.5 hours)
 
@@ -163,7 +163,7 @@ Done when: a real question gets citations with dates, and a live-data question a
 
 ### End of Week 1
 
-The owner writes a short review note in `DECISIONS.md`: where retrieval fails first, which questions are hard and why, how long source preparation took (a gate if over about 3 hours), and the first guess for the biggest Week 2 improvement. **Decision gate:** keep the travel corpus unless source preparation took far longer than planned, expected answers could not be verified, or more than half the questions were hard to write because sources were vague or contradictory.
+**Done:** the review note is in `DECISIONS.md`, and the travel corpus stays. The note covers: where retrieval fails first, which questions are hard and why, how long source preparation took (a gate if over about 3 hours), and the first guess for the biggest Week 2 improvement. **Decision gate:** keep the travel corpus unless source preparation took far longer than planned, expected answers could not be verified, or more than half the questions were hard to write because sources were vague or contradictory.
 
 ## Weeks 2 and 3: evals, experiments, CI, write-up
 
