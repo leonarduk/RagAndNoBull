@@ -43,7 +43,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Answer eval and its first run (Week 2) | Provisional | `evals/answers.py`; `README.md`: 20/29 correct and 20/30 fully supported, by the judge's marking. No person has checked the verdicts (rule 9) |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
-| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default |
+| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept |
 | pgvector store, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -310,8 +310,8 @@ Eight items are open. Items 1, 2, 4 and 8 need the owner, and the agent can take
 2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
-5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported.
-6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
+5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported. Experiment (6): two prompt wordings fixed Q17 but made Q26 and Q44 worse, so it needs a fix that does not touch the shared prompt.
+6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (6), prompt wording, fixed Q16 at a cost to other answers and never fixed Q9 or Q20. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
 7. Agent, Week 2: answers that apply the rule for one train type or group of travellers to another (Q5, Q12 and Q47).
 8. Agent, Week 2: pgvector store and the second-corpus swap test.
 9. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.

@@ -143,6 +143,7 @@ One change at a time, compared question by question with the starting point abov
 | 1. Embed each chunk with its page title and headings | 23/29 (better: Q30; worse: Q8, Q21; p=1.00) | 26/29 (worse: Q14, Q22; p=0.50) | 35/38 (better: Q16, Q20; worse: Q14, Q33; p=1.00) | No clear effect | No, off by default |
 | 2. Chunk size and overlap, three other settings | See below: measured at equal text, not equal k | | Not run | None better; 400 / 50 looks worse | No, 800 / 100 stays |
 | 3. Merge keyword search into vector search | 20/29 (better: Q30; worse: Q6, Q7, Q8, Q18, Q21; p=0.22) | 26/29 (worse: Q2, Q14; p=0.50) | 35/38 (no question changed) | No clear effect | No, off by default |
+| 6. Prompt wording for Q9, Q16, Q17 and Q20, nine versions | Not run: search is unchanged | Not run | 35/38 to 37/38 | Fixes came with new mistakes | No, prompt unchanged |
 
 **Experiment 1 (22 December 2026):**
 
@@ -178,6 +179,23 @@ To repeat it, set `size`, `overlap` and a new store path in `config.yaml`, run `
 - **Cost:** about 17 ms per question, and no new index or dependency.
 
 To repeat it, set `hybrid: true` under `search` in `config.yaml` and run both evals.
+
+**Experiment 6 (22 December 2026): prompt wording for four wrong answers.** None of the nine wordings passed, so the prompt is unchanged. Run before experiments 4 and 5.
+
+- **What was tried:** one general sentence at a time, three wordings for each of three aims. Q17: stop reversing the passport rule. Q9 and Q16: refuse when the sources only cover a related case. Q20: use a source that says it also covers the islands.
+- **The test, agreed before the runs:** the question must come right, along with at least three of four rewordings of it. No other development question may get worse, including by losing a condition or gaining a mistake.
+- **Repeats:** three unchanged runs gave the same replies word for word, and each wording did so twice. The rewordings show more than repeats do.
+
+| Aim | Did any wording fix it? | Why none was kept |
+| --- | --- | --- |
+| Q17 | Two of three did, with three of four rewordings right | Q26 then gave Wikivoyage's weaker passport rule without naming it as Wikivoyage's, and Q44 implied that meat can be brought in if declared |
+| Q9 and Q16 | One of three made Q16 refuse, with three of four rewordings. None made Q9 refuse | The same faults in Q26 and Q44, and Q11 lost a condition |
+| Q20 | Two of three got a reply | Neither reply answers the question: both say the sources do not settle it. One also turned Q19's proper refusal into a vague reply |
+
+- **The score alone would have misled:** the wording that made Q16 refuse scored 37/38, up from 35/38. One of its two gains was Q20 replying that the sources do not say.
+- **Small edits reach far:** each wording changed the text of 21 to 25 of the 38 replies.
+- **Limits:** these questions had already been studied, so this is tuning on the development set. Claude compared the changed replies with the expected answers, and no person has checked that. The changed replies to Q5, Q6, Q8, Q9 and Q47 can quote Renfe's pages and were not read, so only their outcomes count here. The hosted judge was not used.
+- **Setup:** golden set `9a7410418b7e`, starting prompt `c58b812fb127`; everything else as the starting point.
 
 ### Run 0: retrieval baseline (21 December 2026)
 
