@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, answer_question, build_messages, check_reply
@@ -168,3 +170,12 @@ def test_cli_ask_warns_when_an_answer_mixes_both_kinds(tmp_path, capsys):
     assert out.count("(community-written, retrieved") == 1
     assert main(ask, generator=FakeGenerator(["Three months [1]."])) == 0
     assert "follow the others" not in capsys.readouterr().out
+
+
+def test_the_relevance_cut_off_uses_the_best_score_not_the_first(monkeypatch):
+    first, second, *_ = CHUNKS  # merged keyword results are not in score order
+    chunks = [dataclasses.replace(first, score=0.3), dataclasses.replace(second, score=0.8)]
+    monkeypatch.setattr("app.answer.retrieve", lambda *args, **options: chunks)
+    generator = FakeGenerator(["Yes [1]."])
+    assert answer_question("?", None, None, generator, min_score=0.65).status == ANSWERED
+    assert answer_question("?", None, None, generator, min_score=0.9).status == NOT_COVERED
