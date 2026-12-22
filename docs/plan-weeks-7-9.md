@@ -86,8 +86,8 @@ Each task is one reviewable change with its tests. No hours are given, because t
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.
 2. **Trace the pipeline.** `answer_question` and `retrieve` take an optional trace and record the steps in section 4. No answer changes.
    *Done when:* each outcome (answered, live data, not covered by score, not covered by the model, blocked, rejected, error) produces the expected steps, and the existing tests pass unchanged. Token counts are returned with each reply, and a test with overlapping requests shows that none gets another's counts. Today they come from `last_usage`, which every request to one generator shares.
-3. **Turn it on.** `ask`, `serve`, `mcp` and the agent's document questions save a trace for each question, from `build_ask`. Settings go in `config.example.yaml`. `POST /ask` also returns the trace's id. That only adds a field, so clients that ignore unknown fields are unaffected; one that rejects them would need a change.
-   *Done when:* the leak test in section 6 passes for every command, and old traces are deleted when any of them starts. In `mcp`, warnings go to stderr, because stdout belongs to the protocol. The time added per question is measured against the target in section 6.
+3. **Turn it on.** `ask`, `serve`, `mcp` and the agent's document questions save a trace for each question, from `build_ask`. Settings go in `config.example.yaml`. `POST /ask` also returns the trace's id. That only adds a field, so clients that ignore unknown fields are unaffected; one that rejects them (a strict schema) would break. Before shipping, confirm that no client does, or put the field behind an opt-in flag.
+   *Done when:* the leak test in section 6 passes for every command, and old traces are deleted when any of them starts. In `mcp`, warnings go to stderr, because stdout belongs to the protocol. The median time added per question is under 50 ms, measured as section 6 describes.
 4. **Read a trace.** `python -m app traces <corpus>` lists recent traces; adding an id shows one, step by step.
    *Done when:* the owner can say why a question was refused from this output alone.
 
@@ -142,13 +142,13 @@ Protect tasks 1 to 3, 5, 6, 9 and 10.
 | Group | Recorded | Notes |
 | --- | --- | --- |
 | Identity | Random trace id, UTC start time, corpus, entry point (`ask`, `serve`, `mcp`, `agent` or eval) | Golden question id for eval runs only; run id for the agent only |
-| Question | Its length in characters | Not the text, and not a plain hash: a short question can be guessed and checked against a hash |
+| Question | Its length in characters, kept as long as the trace. Even a length says a little about a question | Not the text, and not a plain hash: a short question can be guessed and checked against a hash |
 | Outcome | Status, or `error` with the kind of error | Never the error message: `ProviderError` can include part of the server's reply, which may repeat the question |
 | Steps | Name, duration and status for: live-data check, embed question, search, relevance check, hosted-model check, generate, citation check | A step that did not run is absent. Durations use Python's `perf_counter` |
 | Models | Provider profile name, embedding model, generation model, reasoning setting | Not the server's address, which can hold credentials |
 | Tokens | Prompt and reply counts, if the server reports them | Work out cost when reporting, because prices change |
 | Settings | Chunks per question, cut-off, search type, prompt and settings checksums | Same names as the eval output, so the two can be compared |
-| Chunks | For each chunk found: source id, start and end position, page checksum, rank, score, and whether it was cited | The text can be looked up in the local index or download while that version is kept. After a re-index or a new download it may be gone: the checksum shows that the page changed, but cannot bring the text back |
+| Chunks | For each chunk found: source id, start and end position, page checksum, rank, score, and whether it was cited | The text can be looked up in the local index or download while that version is kept. After a re-index or a new download it may be gone: the checksum shows that the page changed, but cannot bring the text back, so such a trace is only partly reproducible |
 | Guardrails | Check name, decision, reason code, numbers | See below |
 
 Reasons are fixed codes, never copied text:
@@ -227,7 +227,7 @@ The trace's rules cover only the trace. A question also goes to the configured m
 
 One record for each event in an action's life: `proposed`, then `approved` or `declined`, then `started`, then `done` or `failed`. A second request after a no is recorded as `declined` without asking, which is what the gate does.
 
-- **Fields:** event number, UTC time, action id, run id, action kind, who acted (`agent` or `person`, never a personal name), result code, and the checksum of the previous record.
+- **Fields:** event number, UTC time, action id, run id, action kind, who acted (`agent` or `person`, never a personal name; proposed, see decision 9), result code, and the checksum of the previous record.
 - **Arguments:** only fields each action declares safe, plus a checksum of everything shown. For `save_report` the safe field is the length of the text. The file name is not safe: it holds the date and places of the trip. The checksum has the guessing problem described above, so review this before recording anything but invented trips.
 - **Order:** `started` is saved before the action runs. A `started` with no result means the outcome is unknown, and must be shown that way, not as a failure.
 - **Tamper evidence:** database triggers block edits, and the chain of checksums reveals most changes. Someone who controls the file can still remove the triggers and rebuild the chain, or cut records off the end. Noting the latest checksum elsewhere catches both. Call it "tamper-evident", not "tamper-proof".
@@ -262,8 +262,9 @@ All use `FakeGenerator`, `HashEmbedder`, a temporary folder and a fake clock. Th
 - **Leaks, the most important test:** put a unique marker in the question, a chunk, the model's reply, the API key, the server address and an error message. Run every outcome, then search the raw bytes of the trace file for each marker. None may appear.
 - **Failure:** with the trace file locked or read-only, the answer is unchanged and a warning is printed.
 - **Deletion:** old traces go, new ones stay, and the deleted bytes are gone from the database file and any journal or write-ahead file beside it. This says nothing about backups or copies.
-- **Threads:** several requests to `serve` give separate, complete traces, also when they save at the same moment and SQLite has to make one wait.
-- **Question text, only if that setting is built:** nothing is stored while it is off, and the text is gone after 7 days when it is on.
+- **Threads:** several requests to `serve` give separate, complete traces, and each one is still in the file when it is opened again.
+- **Busy database:** many requests save at the same moment, in SQLite's default mode and in write-ahead (WAL) mode if that is used. Those that wait within the busy timeout are all saved. If the timeout runs out, that trace is lost, a warning is printed, and the answer is unchanged.
+- **Question text, only if that setting is built:** while it is off, the leak test's marker is nowhere in the file. While it is on, the text is stored, then gone after 7 days, and the rest of the trace, with the question's length, stays for its 30 days.
 - **Audit:** an action with no approval, a second request after a no, an unwritable file, a crash between `started` and the result, and an edited record. An action with no result is shown as "outcome unknown", not as failed.
 
 ### Measures of success
@@ -273,7 +274,7 @@ All use `FakeGenerator`, `HashEmbedder`, a temporary folder and a fake clock. Th
 | Deciding step in the trace matches the refusal eval | 38 of 38 development questions |
 | Markers found in the leak test | 0 |
 | Eval outcomes that change when tracing is on | 0, comparing two runs with the same models. If any differ, first repeat a run without tracing to see how much the model varies by itself |
-| Added time per question | Median under 50 ms. This is a first guess, to be checked in task 3. Model calls average 3.9 s in the README's baseline |
+| Added time per question | Median under 50 ms. A first guess, checked in task 3: ask the 38 development questions of the travel index five times with tracing and five times without, using a fake model, because the variation of a real one could hide so small a difference. Model calls average 3.9 s in the README's baseline |
 | Actions with no earlier matching approval | 0 |
 
 The 38 of 38 is a check that the records are right. It says nothing about how good the guardrails are, which is the refusal eval's job.
