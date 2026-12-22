@@ -127,6 +127,20 @@ def test_ask_documents_checks_the_question_before_opening_anything(tmp_path, que
     assert result.is_error
 
 
+def test_nothing_printed_while_answering_reaches_stdout(tmp_path, capsys):
+    def open_documents():
+        print("opening")
+
+        def ask(question):
+            print("answering")
+            return Answer(LIVE_DATA, "Look elsewhere.", "")
+        return ask
+
+    session(tmp_path, ("ask_documents", {"question": "Is it open?"}), documents=open_documents)
+    printed = capsys.readouterr()
+    assert printed.out == "" and "opening" in printed.err and "answering" in printed.err
+
+
 def test_the_command_speaks_only_mcp_on_stdout(tmp_path):
     """Start the real command. Older assistants open with initialize, so that has to work too."""
     messages = [

@@ -34,7 +34,7 @@ class GtfsError(Exception):
 class Train:
     number: str
     service: str  # the operator's product name, for example AVE
-    origin: str  # station names
+    origin: str  # station names; the last one possible when the train calls at several of the origins
     destination: str
     departs: dt.datetime  # local time at the station, without a time zone
     arrives: dt.datetime

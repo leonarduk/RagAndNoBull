@@ -6,6 +6,7 @@ not do its job sets the error flag.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import threading
@@ -95,7 +96,7 @@ class _Documents:
         if not question.strip() or len(question) > MAX_QUESTION:
             return self._failed(f"the question needs between 1 and {MAX_QUESTION} characters")
         try:
-            with self._one_at_a_time:
+            with self._one_at_a_time, contextlib.redirect_stdout(sys.stderr):  # stdout belongs to the protocol
                 if self._ask is None:
                     self._ask = self._open()
                 answer = self._ask(question)

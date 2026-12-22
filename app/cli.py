@@ -3,7 +3,6 @@ ask <corpus> <question> | serve <corpus> | mcp <corpus>."""
 from __future__ import annotations
 
 import argparse
-import contextlib
 import sys
 from pathlib import Path
 from textwrap import shorten
@@ -192,8 +191,7 @@ def _mcp(corpus: Path, args, generator: Generator | None) -> int:
 
     def open_documents() -> Callable[[str], Answer]:
         """Called on the first question, so train times work without the index and models."""
-        with contextlib.redirect_stdout(sys.stderr):  # stdout belongs to the protocol
-            return build_ask(corpus, args, generator)
+        return build_ask(corpus, args, generator)
 
     build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None).run()
     return 0

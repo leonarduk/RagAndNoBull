@@ -112,7 +112,7 @@ class Weather:
         if not found:
             return {"status": NEED_PLACE, "message": (
                 f"No place with this name was found in {', '.join(self.source.countries)}. Ask the user to check it.")}
-        best = found[0]  # the service lists the most important place first
+        best = found[0]  # the service's own first choice; the others are listed in the result
         reply = self._get(self.source.forecast, latitude=_number(best["latitude"], -90, 90),
                           longitude=_number(best["longitude"], -180, 180), timezone="auto", start_date=day, end_date=day,
                           daily=",".join(["weather_code", *(name for name, _, _ in _VALUES.values())]))
