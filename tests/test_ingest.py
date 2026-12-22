@@ -5,7 +5,7 @@ import pytest
 
 from app.cli import main
 from app.fetch import fetch_source
-from app.ingest import IngestError, ingest_corpus, ingest_source
+from app.ingest import IngestError, heading_path, ingest_corpus, ingest_source
 from app.providers import HashEmbedder, ProviderError
 from app.sources import SourceEntry
 from app.store import SQLiteStore
@@ -70,6 +70,31 @@ def test_missing_download_and_empty_text_are_ingest_errors(tmp_path, store):
     download(tmp_path, body="<html><body><script>app()</script></body></html>")
     with pytest.raises(IngestError, match="no text"):
         ingest_source(ENTRY, tmp_path, store, EMBED)
+
+
+def test_heading_path_follows_the_nesting():
+    text = "intro\n\n# Spain\n\n## Entry\n\n### Visas\n\nvisa rule\n\n## Driving\n\ndriving rule"
+    assert heading_path(text, 0) == []
+    assert heading_path(text, text.index("visa rule")) == ["Spain", "Entry", "Visas"]
+    assert heading_path(text, text.index("driving rule")) == ["Spain", "Driving"]
+    assert heading_path(text, text.index("## Driving")) == ["Spain"]  # the chunk already starts with this heading
+
+
+def test_add_headings_changes_what_is_embedded_but_not_what_is_stored(tmp_path, store):
+    class WithHeadings(HashEmbedder):
+        add_headings = True
+
+        def embed_documents(self, texts):
+            self.seen = list(texts)
+            return super().embed_documents(texts)
+
+    download(tmp_path)
+    embedder = WithHeadings(dim=64)
+    ingest_source(ENTRY, tmp_path, store, embedder, 300, 40)
+    stored = [hit.text for hit in sorted(store.search([1.0] * 64, k=99), key=lambda hit: hit.chunk_index)]
+    assert embedder.seen[0].startswith("Demo page\n\n# Luggage")
+    assert embedder.seen[1].startswith("Demo page > Luggage\n\n")
+    assert [text.split("\n\n", 1)[1] for text in embedder.seen] == stored
 
 
 def make_corpus(tmp_path):

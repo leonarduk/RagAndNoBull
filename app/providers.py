@@ -59,6 +59,7 @@ class RoleAssignment:
     model: str
     document_prefix: str = ""  # embed role only: some models expect a task prefix on each text
     query_prefix: str = ""
+    add_headings: bool = False  # embed role only: embed each chunk with its page title and headings in front
     min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
 
@@ -90,6 +91,12 @@ def _optional_number(role: str, key: str, value: object) -> float | None:
     return float(value)
 
 
+def _flag(role: str, key: str, value: object) -> bool:
+    if value is None or isinstance(value, bool):
+        return bool(value)
+    raise ConfigError(f"role '{role}': {key} must be true or false, not {value!r}")
+
+
 def parse_config(data: dict) -> Config:
     providers: dict[str, Profile] = {}
     for name, spec in (data.get("providers") or {}).items():
@@ -117,6 +124,7 @@ def parse_config(data: dict) -> Config:
             str(model),
             document_prefix=str(spec.get("document_prefix") or ""),
             query_prefix=str(spec.get("query_prefix") or ""),
+            add_headings=_flag(role, "add_headings", spec.get("add_headings")),
             min_score=_optional_number(role, "min_score", spec.get("min_score")),
             reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
@@ -145,6 +153,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 class Embedder(Protocol):
     model_name: str
     index_name: str  # what the store records: the model plus anything else that changes document vectors
+    add_headings: bool  # ingest puts the page title and headings in front of each chunk before embedding it
 
     def embed_documents(self, texts: Sequence[str]) -> np.ndarray:
         """Embed passages for the index: an (n, dim) float32 array, one row per text."""
@@ -193,7 +202,10 @@ class OpenAIEmbedder(_OpenAICompat):
         super().__init__(assignment, transport)
         self.batch_size = batch_size
         prefix = assignment.document_prefix
+        self.add_headings = assignment.add_headings
         self.index_name = f"{assignment.model} document_prefix={prefix!r}" if prefix else assignment.model
+        if self.add_headings:
+            self.index_name += " add_headings"
 
     def embed_documents(self, texts: Sequence[str]) -> np.ndarray:
         return self._embed([self.assignment.document_prefix + text for text in texts])
@@ -267,6 +279,8 @@ class HashEmbedder:
 
     Not a real model: it only lets retrieval and store tests run with no model server.
     """
+
+    add_headings = False
 
     def __init__(self, dim: int = 256):
         self.dim = dim

@@ -1,6 +1,7 @@
 """Ingestion pipeline: downloaded document -> text -> chunks -> embeddings -> store."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +27,22 @@ class IngestReport:
         return sum(self.ingested.values())
 
 
+_HEADING = re.compile(r"^(#{1,6}) (.+)$", re.MULTILINE)
+
+
+def heading_path(text: str, position: int) -> list[str]:
+    """The headings a position sits under, outermost first. A heading that starts at the position is left out."""
+    path: list[tuple[int, str]] = []
+    for match in _HEADING.finditer(text):
+        if match.start() > position:
+            break
+        level = len(match[1])
+        path = [item for item in path if item[0] < level]
+        if match.start() < position:
+            path.append((level, match[2]))
+    return [heading for _, heading in path]
+
+
 def ingest_source(
     entry: SourceEntry,
     raw_dir: str | Path,
@@ -46,7 +63,10 @@ def ingest_source(
     chunks = chunk_text(document.text, chunk_size, chunk_overlap)
     if not chunks:
         raise IngestError("no text extracted (empty page, or content loaded by scripts)")
-    vectors = embedder.embed_documents([chunk.text for chunk in chunks])
+    texts = [chunk.text for chunk in chunks]
+    if getattr(embedder, "add_headings", False):  # only the vectors change: the stored text stays as it is on the page
+        texts = [" > ".join([entry.title, *heading_path(document.text, chunk.start)]) + "\n\n" + chunk.text for chunk in chunks]
+    vectors = embedder.embed_documents(texts)
     if len(vectors) != len(chunks):
         raise IngestError(f"embedder returned {len(vectors)} vectors for {len(chunks)} chunks")
     common = {
