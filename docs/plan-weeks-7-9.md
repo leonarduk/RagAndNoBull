@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 against `origin/main` at `b2e0a2e`. Nothing here is built. Values marked "proposed" need the owner's go-ahead.
+Status: proposal, written 22 December 2026 against `origin/main` at `b2e0a2e`. Nothing here is built. Values marked "proposed" need the owner's go-ahead. Decisions 1 and 2 in section 8 were made by the owner on 22 December 2026; the rest are open.
 
 **In short:** tracing and guardrail logging need only what is already built, so they can start now. The audit trail records approved actions, so it waits for the approval-gated agent. The travel lookup (MCP) server adds one more step to trace but is not required, and the Azure and Bedrock port is not needed. Write it by hand with the standard library, and store no question, answer or source text by default.
 
@@ -46,8 +46,8 @@ A guardrail, here, is any check that can refuse a question, reject a reply or ad
 
 Two points about the existing plan:
 
-- **Week 3 overlaps with Week 7.** `PLAN.md` lists "structured request logging: question, retrieved chunk IDs, answer, latency, cost" in Week 3 and says Weeks 7-9 build on it. Tasks 1 to 3 below are that item. Build them once, whichever week comes first.
-- **Week 3 says to log the question and answer.** This plan advises against that by default (section 4), so the owner needs to choose.
+- **Week 3 overlaps with Week 7.** `PLAN.md` lists "structured request logging: question, retrieved chunk IDs, answer, latency, cost" in Week 3 and says Weeks 7-9 build on it. Tasks 1 to 3 below are that item (decided), so build them once, whichever week comes first.
+- **Week 3 says to log the question and answer.** The owner has decided against that: traces leave both out by default (section 4). `PLAN.md` still has the old wording.
 
 Weeks 7-9 are independent of Weeks 4-6 for the first two parts only. If the agent is not built, drop the audit trail. An audit trail of invented actions would prove nothing.
 
@@ -190,7 +190,7 @@ Even so, a trace is not anonymous. The time and the chunks used show the topic o
 
 A question can hold personal details, such as "I'm flying on 14 March with my son, who has a Spanish passport".
 
-- **Default (recommended):** do not store it. To investigate a bad answer, ask the question again; for eval runs, the question's id is enough.
+- **Default (decided):** do not store it. To investigate a bad answer, ask the question again; for eval runs, the question's id is enough.
 - **Opt-in for debugging:** a `question_text` setting, off by default, that prints a warning at start-up and deletes the text after 7 days. Never use it with real private data. Leave it out until it is needed.
 
 The trace's rules cover only the trace. A question also goes to the configured model, and `ask` leaves it in the shell's history.
@@ -256,7 +256,7 @@ The 38 of 38 is a check that the records are right. It says nothing about how go
 | Private text gets into a log by a side route, such as an error message | Fixed list of fields, fixed reason codes, and the leak test |
 | Not storing questions makes real failures hard to reproduce | Accept it for now; add the opt-in setting if it proves a problem |
 | Clashes with the Week 2 work in `evals/` | Do task 8 after that merges. Tasks 1 to 7 need no change in `evals/` |
-| Request logging gets built twice, in Week 3 and Week 7 | Decide now that tasks 1 to 3 are the Week 3 item |
+| Request logging gets built twice, in Week 3 and Week 7 | Decided: tasks 1 to 3 are the Week 3 item. Update `PLAN.md` to say so |
 | Real use tempts changes to the guardrails without measurement | Turn a missed refusal into a new golden question, then run an experiment |
 | The held-out questions leak into tuning | No task runs them. If their final run is traced, do not use those traces for tuning |
 | The audit design does not fit the agent | Do not build it first. Give the agent's design the four needs below |
@@ -271,12 +271,12 @@ What the agent's design should provide so an audit trail can be added without re
 
 ## 8. Decisions for the owner
 
-| # | Decision | Recommendation |
-| --- | --- | --- |
-| 1 | Store question and answer text? `PLAN.md` Week 3 says yes | No, not by default |
-| 2 | Are tasks 1 to 3 the Week 3 request logging item? | Yes, build them once |
-| 3 | Write tracing by hand, or add OpenTelemetry? | By hand; compare later if wanted |
-| 4 | Is tracing on by default? | Yes, since it holds no text |
-| 5 | How long to keep records? | Traces 30 days; audit files until deleted by hand |
-| 6 | If the agent is not built, what happens to Week 9? | Drop the audit trail |
-| 7 | Do Weeks 7-9 belong in this repo? `PLAN.md` says they are part of the wider skills plan | Yes for tracing and guardrails, which describe this service. The audit trail goes wherever the agent lives |
+| # | Decision | Status | Answer or recommendation |
+| --- | --- | --- | --- |
+| 1 | Store question and answer text? `PLAN.md` Week 3 says yes | **Decided**, 22 December 2026 | No, not by default. Revisit if other people use the service, or bad answers keep proving impossible to reproduce |
+| 2 | Are tasks 1 to 3 the Week 3 request logging item? | **Decided**, 22 December 2026 | Yes, build them once |
+| 3 | Write tracing by hand, or add OpenTelemetry? | Open | By hand; compare later if wanted |
+| 4 | Is tracing on by default? | Open | Yes, since it holds no text |
+| 5 | How long to keep records? | Open | Traces 30 days; audit files until deleted by hand |
+| 6 | If the agent is not built, what happens to Week 9? | Open | Drop the audit trail |
+| 7 | Do Weeks 7-9 belong in this repo? `PLAN.md` says they are part of the wider skills plan | Open | Yes for tracing and guardrails, which describe this service. The audit trail goes wherever the agent lives |
