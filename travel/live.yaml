@@ -23,3 +23,17 @@ timetable:
     Zaragoza: ["04040"]                    # Delicias
     Alicante: ["60911"]
     Bilbao: ["13200"]
+
+# Free without a key for non-commercial use, up to 10,000 requests a day.
+weather:
+  name: Open-Meteo weather forecast
+  page: https://open-meteo.com/
+  forecast: https://api.open-meteo.com/v1/forecast
+  places: https://geocoding-api.open-meteo.com/v1/search
+  licence: CC BY 4.0
+  credit: "Weather data by Open-Meteo.com (place names from GeoNames)"  # the licence asks for a link beside the data
+  countries: [ES, PT]
+  not_included:
+    - official weather warnings (AEMET in Spain, IPMA in Portugal)
+    - wildfire, flood and beach conditions
+    - past weather
