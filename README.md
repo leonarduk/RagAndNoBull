@@ -46,6 +46,19 @@ curl http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{"questio
 
 The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `rejected` (the model did not cite its sources properly). `answer` is only filled in for `answered`, `message` holds a warning or the reason there is no answer, and `sources` lists each citation with its link, licence and retrieval date. There is no login, so the server only listens on your own computer.
 
+## Live train times and weather
+
+An MCP server lets an AI assistant look up scheduled Renfe trains and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
+
+```
+pip install -e '.[mcp]'
+python -m app mcp travel
+```
+
+Each live result shows its source and the time of the lookup. It cannot give ticket prices, seats or delays. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
+
+Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia) (Origen de los datos: Renfe Operadora), CC BY 4.0. [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
+
 ## Decisions
 
 Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIONS.md).

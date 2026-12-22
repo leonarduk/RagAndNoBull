@@ -1,5 +1,5 @@
 """Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
-ask <corpus> <question> | serve <corpus>."""
+ask <corpus> <question> | serve <corpus> | mcp <corpus>."""
 from __future__ import annotations
 
 import argparse
@@ -13,12 +13,15 @@ from app.api import AskServer
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
+from app.live import LiveConfigError
 from app.live_data import LiveDataError, load_live_data
 from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, build_embedder, build_generator, check_role, load_config
 from app.snapshot import SnapshotError, check_manifest, write_manifest
 from app.rag import RetrievalError, retrieve
 from app.sources import community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
+from app.train_times import TrainTimes, load_timetable_source
+from app.weather import Weather, load_weather_source
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,7 +58,9 @@ def _parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="answer questions over HTTP, on this computer only: POST /ask")
     serve.add_argument("corpus")
     serve.add_argument("--port", type=int, default=8000)
-    for command in (ask, serve):
+    mcp = sub.add_parser("mcp", help="offer live train times, weather and cited answers to an AI assistant, over stdin and stdout")
+    mcp.add_argument("corpus")
+    for command in (ask, serve, mcp):
         command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
         command.add_argument("--config", default="config.yaml")
         command.add_argument("--data-root", default="data")
@@ -82,8 +87,11 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _ask(corpus, args, generator)
         if args.command == "serve":
             return _serve(corpus, args, generator)
+        if args.command == "mcp":
+            return _mcp(corpus, args, generator)
         return _ingest(corpus, args)
-    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
+    except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
+            LiveConfigError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -169,6 +177,25 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
             server.serve_forever()
         except KeyboardInterrupt:
             print("stopped")
+    return 0
+
+
+def _mcp(corpus: Path, args, generator: Generator | None) -> int:
+    try:
+        from app.mcp_server import build_server
+    except ImportError as exc:
+        print(f"error: the MCP server needs its optional packages (pip install -e '.[mcp]'): {exc}", file=sys.stderr)
+        return 1
+    live_data = load_live_data(corpus)
+    message = live_data.message if live_data else "Check the operator's website."
+    trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live", message)
+    weather_source = load_weather_source(corpus)
+
+    def open_documents() -> Callable[[str], Answer]:
+        """Called on the first question, so train times work without the index and models."""
+        return build_ask(corpus, args, generator)
+
+    build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None).run()
     return 0
 
 

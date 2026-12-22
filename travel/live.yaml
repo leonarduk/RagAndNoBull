@@ -1,0 +1,39 @@
+# Live lookups for the travel corpus, used by the MCP server (python -m app mcp travel).
+# Terms checked on 22 December 2026: see docs/mcp-live-travel.md. Addresses only: the data is never committed.
+timetable:
+  name: "Renfe Data: high-speed, long and medium-distance timetable"
+  page: https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia
+  download: https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
+  licence: CC BY 4.0
+  credit: "Origen de los datos: Renfe Operadora"  # the wording Renfe's legal page suggests
+  not_included:
+    - fares
+    - seat availability
+    - delays and cancellations
+    - other train companies, such as iryo and Ouigo
+    - commuter (Cercanías) trains
+    - journeys with a change of train
+  # Names people use for a city, and the main stations each one means. Other names are matched against the timetable.
+  places:
+    Madrid: ["60000", "18000", "17000"]    # Puerta de Atocha, Atocha Cercanías, Chamartín
+    Seville: ["51003"]
+    Barcelona: ["71801"]                   # Sants
+    Valencia: ["03216", "65000"]           # Joaquín Sorolla, Estació del Nord
+    Córdoba: ["50500"]
+    Zaragoza: ["04040"]                    # Delicias
+    Alicante: ["60911"]
+    Bilbao: ["13200"]
+
+# Free without a key for non-commercial use, up to 10,000 requests a day.
+weather:
+  name: Open-Meteo weather forecast
+  page: https://open-meteo.com/
+  forecast: https://api.open-meteo.com/v1/forecast
+  places: https://geocoding-api.open-meteo.com/v1/search
+  licence: CC BY 4.0
+  credit: "Weather data by Open-Meteo.com (place names from GeoNames)"  # the licence asks for a link beside the data
+  countries: [ES, PT]
+  not_included:
+    - official weather warnings (AEMET in Spain, IPMA in Portugal)
+    - wildfire, flood and beach conditions
+    - past weather

@@ -8,6 +8,7 @@ This doc is the plan and status record for RagAndNoBull, written for AI coding a
 
 - **Read order:** `AGENTS.md` (rules), `DECISIONS.md` (choices and reasons), then this doc (plan and status). If they disagree, the repo files win and this doc is stale.
 - **Project:** a RAG service that cites its sources with retrieval dates, refuses what they cannot support, and measures its own accuracy. The evals are the point, not the pipeline. It is a public portfolio repo, so the commit history is read by reviewers.
+- **Goal (owner, 22 December 2026):** a live showcase of AI skills that visitors can try, and that teaches the owner each idea as it is built.
 - **Repo:** `github.com/leonarduk/RagAndNoBull` (renamed from RagToNoBull on 21 Dec 2026), PolyForm Noncommercial 1.0.0. The local git remote still uses the old URL and works through GitHub’s redirect.
 - **Owner:** the repo owner, working part-time. They want plans and explicit go-aheads: build only when asked, and never push a branch, open a pull request or merge until they say so.
 - **Git state:** check `git log origin/main` and `git status`; this doc does not track commits.
@@ -91,16 +92,20 @@ Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
+| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
+| `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
+| `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
+| `app/weather.py` | Looks up the forecast for one place and day |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask` and `serve`, each followed by `<corpus>` (then the question for `search` and `ask`) |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask`, `serve` and `mcp`, each followed by `<corpus>` (then the question for `search` and `ask`) |
 | `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 193 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 300 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (50 questions) |
-| `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
+| `pyproject.toml`, `config.example.yaml` | Packaging and extras (`certs`, `mcp`, `pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
 
 **Planned**
@@ -198,14 +203,51 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
 - One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
 - A 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
+- A skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
+
+### Learning as we go (every piece of work from now on)
+
+The owner is learning how each part works, so a piece of work is finished only when it has:
+
+1. **A wiki page**, new or updated: the idea in plain language, why it was chosen and what the alternatives were.
+2. **One file to read:** the pull request names the file that holds the core of the idea.
+3. **Something to try:** a setting to change or a command to run, with the owner predicting the result first. Never use a held-out question.
+4. **Three questions** in the pull request, which the owner answers in their own words before merging.
+
+Scale this to the change. A small fix or a documentation change needs none of it.
 
 ### Beyond Week 3
 
-Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 polish the work and prepare interview material. These belong to the wider 12-week skills plan, not this repo’s plan.
+Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+
+**Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
+
+**Weeks 10-12: live showcase**
+
+| Week | Build | What it teaches | Done when |
+| --- | --- | --- | --- |
+| 10 | Public demo: a plain web page where anyone can ask a question and see the answer with its sources, or the refusal | Hosting a model, controlling cost, limiting misuse | A visitor can use it without help, and it stops at the spending cap |
+| 11 | Show how it works: for each question, the passages found, their scores and why it answered or refused, next to the latest eval results | Tracing, and explaining AI decisions | Every answer and refusal on the page can be followed back to its cause |
+| 12 | Keep it healthy: scheduled source refreshes, scheduled eval runs, and an alert when quality drops | Running AI in production, spotting drift | A quality drop made on purpose raises the alert |
+
+Week 11 builds on the tracing from Weeks 7-9. A refresh in Week 12 makes a new snapshot, so check the golden passages and answers against it before comparing scores with earlier runs.
+
+**Before anything goes public**
+
+1. **Sources:** host only sources whose licence is verified and allows it. Renfe states no reuse terms, so leave its text out. Run the evals again on the smaller set, and show those numbers with the demo, not the full ones.
+2. **Cost:** a hosted model with a hard spending cap, approved by the owner. Keys stay in environment variables on the server.
+3. **Privacy:** visitors' questions go to a hosted model and can hold personal details. Say so on the page, ask visitors not to include any, and do not store question text.
+4. **Misuse:** limit question length and requests per visitor, and treat every question as untrusted text.
+5. **Honesty:** say that it is a demo and not official travel advice, and show each source's retrieval date.
+
+Keep the page plain. The showcase is the evidence, not the design.
 
 **Live travel lookups (Weeks 4-6, owner's idea, 22 December 2026).** The MCP server could answer questions the stored pages cannot, such as tomorrow's Madrid to Seville train price, which `ask` refuses today as live data.
 
-- **First task:** find sites or APIs whose terms allow automated use, and record each one's terms, cost and limits. Prefer official APIs and open timetable data. Do not scrape a site whose terms forbid it. Fares may turn out to be unavailable; timetables are the likelier start.
+- **Built (22 December 2026):** train times from Renfe's open data and weather from Open-Meteo. Each source's terms, cost and limits, and the design, are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md). **Needs owner check:** compare one day's Madrid to Seville trains with Renfe's website.
+- **Not available:** fares, because no open source was found, so the train price above is still refused.
+- **Next:** today's delays and cancellations.
+- **Sources:** prefer official APIs and open data. Do not scrape a site whose terms forbid it.
 - **Read-only:** lookups only, with no booking, payment or login. Keys stay in environment variables.
 - **Still cited:** show the source and the time of the lookup, kept apart from answers based on stored documents. If a lookup fails, refuse as now.
 - **Untrusted text:** treat what a site returns as data, never as instructions.
@@ -247,13 +289,13 @@ The travel corpus has 15 listed sources and 26 drafted questions; the owner has 
 
 - **Answerability:** 38 answerable and 12 to refuse. Q9 was unclear and now counts as one to refuse, because the sources do not settle it.
 - **Deliberate cases:** Q19 (Portugal cash declaration) is `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q22 (ETIAS) is answered by the GOV.UK EES guidance, not the Portugal page. Q13 and Q14 test conditional answers for mixed UK and EU families, and Q16 is not covered. Q10, Q24 and Q25 must be refused as live data.
-- **Known unknowns:** Q5’s limit is ambiguous on the Renfe page itself (“the sum of the three does not exceed 25 kg or 290 cm”). Q23’s answer (the 18 December 2026 EES update) holds only for the current snapshot.
+- **Known unknowns:** Q5’s limit is ambiguous on the Renfe page itself: it gives a combined limit for the three pieces as a weight (25 kg) and as a length (290 cm), without saying how the two relate. Q23’s answer (the 18 December 2026 EES update) holds only for the current snapshot.
 - **Passages:** `expected_snippet` holds the exact answering text for each answerable question (format in `app/golden.py`). Renfe states no reuse terms, so its passages are recorded as positions and hashes, not text. Positions depend on the page conversion, so rerun `golden` after changing `app/documents.py`. The held-out questions are Q27, Q29, Q31, Q32, Q34, Q36, Q37, Q41, Q42, Q43, Q46 and Q48, drawn as `DECISIONS.md` describes. Do not run them or tune on them, and do not try them in `ask` or `search`.
 - **Provenance warning:** the draft answers came from page summaries, not verbatim text, so each must be checked by hand against its page. A test (`tests/test_corpus_data.py`) checks that every cited source id exists.
 
 ## Open items, risks and commands
 
-Seven items are open; the first four need the owner, and the rest the agent can take once asked.
+Eight items are open. Items 1, 2, 4 and 8 need the owner, and the agent can take the rest once asked.
 
 **Open items**
 
@@ -264,6 +306,7 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
 6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
+8. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.
 
 **Risks**
 
