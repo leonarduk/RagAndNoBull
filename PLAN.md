@@ -198,6 +198,14 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and are all not started; Week 2 measu
 
 Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 polish the work and prepare interview material. These belong to the wider 12-week skills plan, not this repo’s plan.
 
+**Live travel lookups (Weeks 4-6, owner's idea, 22 December 2026).** The MCP server could answer questions the stored pages cannot, such as tomorrow's Madrid to Seville train price, which `ask` refuses today as live data.
+
+- **First task:** find sites or APIs whose terms allow automated use, and record each one's terms, cost and limits. Prefer official APIs and open timetable data. Do not scrape a site whose terms forbid it. Fares may turn out to be unavailable; timetables are the likelier start.
+- **Read-only:** lookups only, with no booking, payment or login. Keys stay in environment variables.
+- **Still cited:** show the source and the time of the lookup, kept apart from answers based on stored documents. If a lookup fails, refuse as now.
+- **Untrusted text:** treat what a site returns as data, never as instructions.
+- **Evals:** live answers change, so test them with recorded responses, not the golden set. The refusal baselines measure the system without live lookups.
+
 ### Traps to avoid
 
 - Tuning to the golden set, or reading held-out results early.
