@@ -94,6 +94,7 @@ One change at a time, compared question by question with the starting point abov
 | Starting point | 24/29 | 28/29 | 35/38 | | |
 | 1. Embed each chunk with its page title and headings | 23/29 (better: Q30; worse: Q8, Q21; p=1.00) | 26/29 (worse: Q14, Q22; p=0.50) | 35/38 (better: Q16, Q20; worse: Q14, Q33; p=1.00) | No clear effect | No, off by default |
 | 2. Chunk size and overlap, three other settings | See below: measured at equal text, not equal k | | Not run | None better; 400 / 50 looks worse | No, 800 / 100 stays |
+| 3. Merge keyword search into vector search | 20/29 (better: Q30; worse: Q6, Q7, Q8, Q18, Q21; p=0.22) | 26/29 (worse: Q2, Q14; p=0.50) | 35/38 (no question changed) | No clear effect | No, off by default |
 
 **Experiment 1 (22 December 2026):**
 
@@ -120,6 +121,15 @@ Smaller chunks hold less text each, so the same number of chunks is not a fair c
 - **Refusals were not rerun,** because no setting beat the current one.
 
 To repeat it, set `size`, `overlap` and a new store path in `config.yaml`, run `ingest`, then `python -m evals travel -k 1 3 5 10 40 --characters 4000 8000`. `evals.compare` takes `--characters` too.
+
+**Experiment 3 (22 December 2026): keyword search merged with vector search.** No clear effect, and more questions got worse than better, so it is off by default.
+
+- **What was tried:** BM25, the standard keyword method, merged with the vector ranking by reciprocal rank fusion. Both use the usual default constants and were not tuned.
+- **Likely reason it did not help:** BM25 rewards rare words, and in 442 chunks of formal text, everyday question words are rare too. In "My train was 90 minutes late. What compensation can I claim?" (Q7), "my" weighs more than "compensation". In Q2, "holder" weighs more than twice as much as "visa".
+- **Not tried:** leaving out common question words. That idea came from seeing these results, so it would need its own experiment.
+- **Cost:** about 17 ms per question, and no new index or dependency.
+
+To repeat it, set `hybrid: true` under `search` in `config.yaml` and run both evals.
 
 ### Run 0: retrieval baseline (21 December 2026)
 
