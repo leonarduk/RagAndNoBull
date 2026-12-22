@@ -93,6 +93,7 @@ One change at a time, compared question by question with the starting point abov
 | --- | --- | --- | --- | --- | --- |
 | Starting point | 24/29 | 28/29 | 35/38 | | |
 | 1. Embed each chunk with its page title and headings | 23/29 (better: Q30; worse: Q8, Q21; p=1.00) | 26/29 (worse: Q14, Q22; p=0.50) | 35/38 (better: Q16, Q20; worse: Q14, Q33; p=1.00) | No clear effect | No, off by default |
+| 2. Chunk size and overlap, three other settings | See below: measured at equal text, not equal k | | Not run | None better; 400 / 50 looks worse | No, 800 / 100 stays |
 
 **Experiment 1 (22 December 2026):**
 
@@ -101,6 +102,24 @@ One change at a time, compared question by question with the starting point abov
 - **Setup:** as the starting point, plus `add_headings: true`. An index rebuilt without it scored the same as the starting point on every question.
 
 To repeat it, set `add_headings: true` and a new store path in `config.yaml`, then run `ingest` and both evals. `python -m evals.compare <before.json> <after.json>` compares two saved runs.
+
+**Experiment 2 (22 December 2026): chunk size and overlap.** No setting beat the current one, so chunks stay at 800 characters with 100 overlapping.
+
+Smaller chunks hold less text each, so the same number of chunks is not a fair comparison. These scores count the chunks that fit in a fixed amount of text instead: 4,000 characters is about five chunks today, and 8,000 about ten. The settings and the main measure (4,000 characters) were chosen before the runs.
+
+| Size / overlap | Chunks | Every passage found in 4,000 characters | In 8,000 characters | Passages whole in one chunk |
+| --- | --- | --- | --- | --- |
+| **800 / 100 (current)** | 442 | 24/29 | 28/29 | 37/43 |
+| 400 / 50 | 877 | 18/29 (1 better, 7 worse; p=0.07) | 22/29 (0 better, 6 worse; p=0.03) | 27/43 |
+| 1200 / 150 | 298 | 22/29 (2 better, 4 worse; p=0.69) | 25/29 (0 better, 3 worse; p=0.25) | 43/43 |
+| 800 / 200 | 511 | 21/29 (2 better, 5 worse; p=0.45) | 23/29 (0 better, 5 worse; p=0.06) | 38/43 |
+
+- **Small chunks look worse:** they split more of the rules, and all six questions that changed at 8,000 characters got worse. Six comparisons were made, so one p of 0.03 is a strong hint, not proof.
+- **Large chunks split nothing, but few fit:** only three fill 4,000 characters, which leaves less room for a second page. For questions that need several pages, that cancels the gain.
+- **More overlap did not help:** near-copies of the same text take up places in the results.
+- **Refusals were not rerun,** because no setting beat the current one.
+
+To repeat it, set `size`, `overlap` and a new store path in `config.yaml`, run `ingest`, then `python -m evals travel -k 1 3 5 10 40 --characters 4000 8000`. `evals.compare` takes `--characters` too.
 
 ### Run 0: retrieval baseline (21 December 2026)
 
