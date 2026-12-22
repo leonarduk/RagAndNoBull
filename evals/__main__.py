@@ -1,4 +1,4 @@
-"""Command line: python -m evals <corpus> [retrieval | refusal]. Saves the details in evals/output/."""
+"""Command line: python -m evals <corpus> [retrieval | refusal | answers]. Saves the details in evals/output/."""
 from __future__ import annotations
 
 import argparse
@@ -14,17 +14,18 @@ from app.providers import ConfigError, Generator, ProviderError, build_generator
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
 from app.store import StoreModelMismatch
-from evals import refusal, retrieval
+from evals import answers, refusal, retrieval
 from evals.common import EvalError
 
 
-def main(argv: list[str] | None = None, generator: Generator | None = None) -> int:
+def main(argv: list[str] | None = None, generator: Generator | None = None, judge: Generator | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals", description="Score the pipeline against the golden set.")
     parser.add_argument("corpus", help="corpus folder, for example travel")
-    parser.add_argument("suite", nargs="?", choices=["retrieval", "refusal"], default="retrieval",
-                        help="retrieval (default) scores search only; refusal asks the model every question")
+    parser.add_argument("suite", nargs="?", choices=["retrieval", "refusal", "answers"], default="retrieval",
+                        help="retrieval (default) scores search only; refusal asks the model every question; "
+                             "answers also has a second model judge the replies")
     parser.add_argument("-k", type=int, nargs="+",
-                        help="retrieval: cut-offs to report (default 1 3 5 10); refusal: chunks per question (default 10)")
+                        help="retrieval: cut-offs to report (default 1 3 5 10); refusal and answers: chunks per question (default 10)")
     parser.add_argument("--characters", type=int, nargs="+", default=[], metavar="N",
                         help="retrieval: also score the chunks that fit in N characters, to compare chunk sizes fairly")
     parser.add_argument("--include-unverified", action="store_true", help="debugging only: also run unchecked questions")
@@ -34,17 +35,17 @@ def main(argv: list[str] | None = None, generator: Generator | None = None) -> i
     parser.add_argument("--embedder", choices=["configured", "hash"], default="configured",
                         help="must match the embedder the index was built with")
     args = parser.parse_args(argv)
-    if args.suite == "refusal" and args.k and len(args.k) > 1:
-        parser.error("the refusal eval takes one value for -k")
+    if args.suite != "retrieval" and args.k and len(args.k) > 1:
+        parser.error(f"the {args.suite} eval takes one value for -k")
     try:
-        return _run(args, generator)
+        return _run(args, generator, judge)
     except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch,
             EvalError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
 
-def _run(args, generator: Generator | None) -> int:
+def _run(args, generator: Generator | None, judge: Generator | None) -> int:
     corpus = Path(args.corpus)
     embedder, store_path, config = embedder_and_index(corpus, args)
     providers = {"provider": config.role("embed").profile.name if config else "hash (dry run)"}
@@ -52,7 +53,7 @@ def _run(args, generator: Generator | None) -> int:
     hybrid = bool(config and config.hybrid)
     store = open_index(store_path, embedder)
     try:
-        if args.suite == "refusal":
+        if args.suite != "retrieval":
             if generator is None:
                 role = (config or load_config(args.config)).role("generate")
                 print(check_role(role, probe=True))
@@ -61,8 +62,19 @@ def _run(args, generator: Generator | None) -> int:
             else:
                 real_models = False
             min_score = config.role("embed").min_score if config else None
-            summary, results = refusal.evaluate(corpus, store, embedder, generator, (args.k or [10])[0], min_score,
-                                                args.data_root, args.include_unverified, hybrid)
+            settings = ((args.k or [10])[0], min_score, args.data_root, args.include_unverified, hybrid)
+            if args.suite == "refusal":
+                summary, results = refusal.evaluate(corpus, store, embedder, generator, *settings)
+            else:
+                make_judge = lambda: judge
+                if judge is None:
+                    judging = config or load_config(args.config)
+                    print(check_role(judging.role("judge"), probe=True))
+                    make_judge = lambda: build_generator(judging, "judge")
+                    providers["judge_provider"] = judging.role("judge").profile.name
+                else:
+                    real_models = False
+                summary, results = answers.evaluate(corpus, store, embedder, generator, make_judge, *settings)
         else:
             summary, results = retrieval.evaluate(corpus, store, embedder, args.k or [1, 3, 5, 10], args.data_root,
                                                   args.include_unverified, args.characters, hybrid)
@@ -71,7 +83,8 @@ def _run(args, generator: Generator | None) -> int:
     now = dt.datetime.now(dt.timezone.utc)
     summary = {"suite": args.suite, "run_at": now.isoformat(timespec="seconds"), **providers, **summary}
     summary["publishable"] = summary["publishable"] and real_models
-    show, details = (_print_refusal, _refusal_details) if args.suite == "refusal" else (_print_retrieval, _retrieval_details)
+    show, details = {"retrieval": (_print_retrieval, _retrieval_details), "refusal": (_print_refusal, _refusal_details),
+                     "answers": (_print_answers, _answer_details)}[args.suite]
     print(f"snapshot {summary['snapshot']}, golden set {summary['golden_sha256']}, provider {summary['provider']}, "
           f"model {summary['embedding_model']}, {summary['search']} search")
     if not summary["publishable"]:
@@ -146,6 +159,41 @@ def _refusal_details(result: refusal.RefusalResult) -> dict:
         "answer": result.answer.text,
         "cited": [f"{c.chunk.source_id}#{c.chunk.chunk_index}" for c in result.answer.citations],
         "problem": result.answer.problem,
+    }
+
+
+
+def _print_answers(summary: dict, results: list[answers.AnswerResult]) -> None:
+    print(f"answers from {summary['generation_model']}, judged by {summary['judge_model']}; {summary['questions']} questions\n")
+    for label, key in (("correct, of the questions with an answer", "correct"), ("addresses the question", "relevant"),
+                       ("every claim supported by the sources", "supported"), ("every claim supported by what it cites", "cited")):
+        value = summary[key]
+        interval = "nothing to count" if not value["interval"] else "95% interval {:.0%}-{:.0%}".format(*value["interval"])
+        count = f"{value['count']}/{value['total']}"
+        print(f"{label:<42}{count:>6}  {interval}")
+    print(f"\nnot correct: {summary['partly']} partly, {summary['wrong']} wrong, {summary['not_answered']} not answered")
+    print(f"{summary['claims_unsupported']} of {summary['claims']} claims unsupported; {summary['judge_failures']} judge failures; "
+          f"judge tokens: {summary['judge_prompt_tokens']} in, {summary['judge_reply_tokens']} out\n")
+    for r in results:
+        support = "" if r.claims is None else f", {'supported' if r.supported else 'NOT SUPPORTED'}, {'cited' if r.cited else 'CITATION WRONG'}"
+        print(f"  Q{r.asked.id}: {r.verdict or r.asked.outcome}{support}{'   judge failed' if r.failures else ''}")
+
+
+def _answer_details(result: answers.AnswerResult) -> dict:
+    """Includes the answer and the judge's reasons, which can quote restricted sources: keep the output git-ignored."""
+    return {
+        **_refusal_details(result.asked),
+        "question": result.asked.question,
+        "expected_answer": result.expected_answer,
+        "correct": result.correct,
+        "verdict": result.verdict,
+        "relevant": result.relevant,
+        "reason": result.reason,
+        "supported": result.supported,
+        "citations_right": result.cited,
+        "claims": result.claims,
+        "judge_failures": result.failures,
+        "chunks": [f"{c.source_id}#{c.chunk_index}" for c in result.asked.answer.chunks],
     }
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from evals.common import EvalError
 
-SAME = ("suite", "corpus", "snapshot", "golden_sha256")
+SAME = ("suite", "corpus", "snapshot", "golden_sha256", "judge_model", "judge_prompt_sha256")  # judge: answers only
 
 
 def sign_test(better: int, worse: int) -> float:
@@ -23,8 +23,8 @@ def compare(before: dict, after: dict, k: int = 5, characters: int | None = None
     """Which questions got better or worse. Refusal: the right outcome. Retrieval: every passage found in the top k,
     or in the chunks that fit in a number of characters, which is fair to runs with different chunk sizes."""
     for key in SAME:
-        if before[key] != after[key]:
-            raise EvalError(f"the runs differ in {key}: {before[key]} and {after[key]}")
+        if before.get(key) != after.get(key):
+            raise EvalError(f"the runs differ in {key}: {before.get(key)} and {after.get(key)}")
     if before["suite"] == "retrieval":
         if characters and characters > min(run.get("characters_searched", 0) for run in (before, after)):
             raise EvalError(f"one of the runs did not search {characters} characters")
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         before, after = (json.loads(path.read_text(encoding="utf-8")) for path in (args.before, args.after))
         if before["suite"] != "retrieval":
-            cuts = [("right outcome", {})]
+            cuts = [("correct" if before["suite"] == "answers" else "right outcome", {})]
         elif args.characters:
             cuts = [(f"every passage found in {n} characters", {"characters": n}) for n in args.characters]
         else:
