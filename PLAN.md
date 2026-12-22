@@ -40,6 +40,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Refusal baseline, run 0 (Session 4) | Complete | `README.md`: refused 4/5 that it should, wrongly refused 0/15; misses Q16 |
 | Retrieval baseline, run 0 (Session 3) | Complete | `README.md` results table: every passage found for 12/15 verified questions at k=5 |
 | Both baselines on the 38 development questions (Week 2) | Complete | `README.md`: every passage found for 24/29 at k=5 and 28/29 at k=10; refused 7/9 that it should, wrongly refused 1/29. Week 2 experiments are compared with these |
+| Answer eval and its first run (Week 2) | Provisional | `evals/answers.py`; `README.md`: 20/29 correct and 20/30 fully supported, by the judge's marking. No person has checked the verdicts (rule 9) |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default |
@@ -130,7 +131,7 @@ Added after critical reviews on 21 December 2026. Values marked "proposed" need 
 6. **Measure false refusals.** Report refusal precision and recall, and the share of answerable questions wrongly refused. A system that refuses everything must not score well.
 7. **Include hard refusals.** Add near-misses (the sources discuss the topic but not the asked detail, as in Q16 and Q19), not only obvious live-data prompts.
 8. **Define live data narrowly.** Refuse when the answer depends on a specific date, departure or current availability. A standing rule, fee or published warning stated in a source may be answered with its retrieval date. By this test Q6 (luggage fee) and Q23 (latest warning) are answerable, and Q10, Q24 and Q25 are refused.
-9. **Check the judge.** Keep the judge in a different model family from the generator, as the example config already does. Hand-check at least 30 judged answers (proposed), including ones the judge failed, and report agreement as a count with an interval.
+9. **Check the judge.** Keep the judge in a different model family from the generator, as the example config already does. Hand-check at least 30 judged answers (proposed), including ones the judge failed, and report agreement as a count with an interval. **Not done for the first run:** the owner chose to skip it, so its scores are labelled provisional.
 10. **Pin the embedding model for the Week 2 experiments.** Changing it is an experiment of its own and needs a full re-index.
 11. **Log tokens and latency from the first run that calls a model,** with a price table in configuration.
 
@@ -309,10 +310,11 @@ Eight items are open. Items 1, 2, 4 and 8 need the owner, and the agent can take
 2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
-5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
+5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported.
 6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
-7. Agent, Week 2: pgvector store and the second-corpus swap test.
-8. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.
+7. Agent, Week 2: answers that apply the rule for one train type or group of travellers to another (Q5, Q12 and Q47).
+8. Agent, Week 2: pgvector store and the second-corpus swap test.
+9. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.
 
 **Risks**
 

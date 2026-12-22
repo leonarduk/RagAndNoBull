@@ -2,7 +2,7 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** Retrieval and refusal baselines are below; there are no results for answer quality yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+**Status: work in progress.** Retrieval and refusal baselines are below, with a first, provisional result for answer quality that no person has checked yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
 
 ## What it is meant to do
 
@@ -107,6 +107,31 @@ MRR@10: 0.650.
 - **Cost:** 34 model calls averaging 3.9 seconds and about 2,300 tokens each, on a local model. The other four questions were caught by the live-data word check.
 - **Still small, and probably flattering:** only nine questions should be refused, and some settings were chosen with the first questions in view.
 - **Setup:** snapshot `e02cfff641c9`, golden set `749250788cb1`, prompt `c58b812fb127`; models, chunks per question and cut-off as in run 0.
+
+**Answers (first run):** whether the answers are right, and whether their sources support them. A second model, `deepseek-flash`, marked them. **No person has checked its verdicts, so these scores are provisional.**
+
+| Measure | Result | 95% interval |
+| --- | --- | --- |
+| Correct, of the questions with an answer | 20/29 | 51-83% |
+| Addresses the question, of the answers graded | 28/28 | 88-100% |
+| Every claim supported by the sources | 20/30 | 49-81% |
+| Every claim supported by what it cites | 19/30 | 46-78% |
+
+- **Not correct:** 8 were partly right, none was marked wrong, and Q20 was refused. Partly right and refused both count as not correct.
+- **Why 30 and not 28:** the last two rows include Q9 and Q16, which were answered but should have been refused.
+- **Claims:** 17 of 100 were not supported. One unsupported claim fails the whole answer.
+- **The judge misses real mistakes.** Claude, the AI assistant that helped build this, read all 30 replies against their sources and disagreed in places. That is one model reviewing another, not a hand check. By its reading 16 to 19 answers are right, not 20, and at least three are wrong, not none.
+  - **Q17** was marked correct, but says a passport issued over 10 years ago "could still be valid". Its source says otherwise.
+  - **Q12, Q23 and Q47** were marked partly right, but each contradicts a source.
+  - **Q26, Q30 and Q50** were marked correct with something missing from the expected answer, while others were marked down for that.
+  - **Q13** was marked unsupported for saying that UK nationals are not EU nationals, which is too literal.
+- **The support check did better:** it flagged Q12, Q17, Q23 and Q47.
+- **A pattern to work on:** Q5, Q12 and Q47 apply the rule for one train type or group of travellers to another.
+- **What was sent:** this run sent DeepSeek 7 extracts from Renfe pages whose terms forbid reuse (Q5, Q6, Q8, Q9 and Q47). Later runs skip such questions when the judge is hosted, so their totals cannot be compared directly with these.
+- **Cost:** the judge read 79,152 tokens and wrote 61,444, with no failed verdicts.
+- **Setup:** as for the refusals above, with judge prompt `381b7832c53e` and the eval added in commit `575a83e`. Q5's expected answer has been reworded since, so the golden set no longer matches this run.
+
+To repeat it, set `DEEPSEEK_API_KEY` or choose another judge in `config.yaml`, then run `python -m evals travel answers`.
 
 ### Week 2 experiments
 
