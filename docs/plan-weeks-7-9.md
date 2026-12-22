@@ -85,9 +85,9 @@ Each task is one reviewable change with its tests. No hours are given, because t
 1. **Trace store.** A new `app/trace.py`: a trace with timed steps, saved to SQLite, and deletion by age.
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.
 2. **Trace the pipeline.** `answer_question` and `retrieve` take an optional trace and record the steps in section 4. No answer changes.
-   *Done when:* each outcome (answered, live data, not covered by score, not covered by the model, blocked, rejected, error) produces the expected steps, and the existing tests pass unchanged. Token counts come from `last_usage`, which is shared by every request to one generator, so return them with the reply or check that requests cannot mix them up.
-3. **Turn it on.** `ask`, `serve`, `mcp` and the agent's document questions save a trace for each question, from `build_ask`. Settings go in `config.example.yaml`. `POST /ask` also returns the trace's id.
-   *Done when:* the leak test in section 6 passes for every command, and old traces are deleted when any of them starts. In `mcp`, warnings go to stderr, because stdout belongs to the protocol.
+   *Done when:* each outcome (answered, live data, not covered by score, not covered by the model, blocked, rejected, error) produces the expected steps, and the existing tests pass unchanged. Token counts are returned with each reply, and a test with overlapping requests shows that none gets another's counts. Today they come from `last_usage`, which every request to one generator shares.
+3. **Turn it on.** `ask`, `serve`, `mcp` and the agent's document questions save a trace for each question, from `build_ask`. Settings go in `config.example.yaml`. `POST /ask` also returns the trace's id. That only adds a field, so clients that ignore unknown fields are unaffected; one that rejects them would need a change.
+   *Done when:* the leak test in section 6 passes for every command, and old traces are deleted when any of them starts. In `mcp`, warnings go to stderr, because stdout belongs to the protocol. The time added per question is measured against the target in section 6.
 4. **Read a trace.** `python -m app traces <corpus>` lists recent traces; adding an id shows one, step by step.
    *Done when:* the owner can say why a question was refused from this output alone.
 
@@ -148,7 +148,7 @@ Protect tasks 1 to 3, 5, 6, 9 and 10.
 | Models | Provider profile name, embedding model, generation model, reasoning setting | Not the server's address, which can hold credentials |
 | Tokens | Prompt and reply counts, if the server reports them | Work out cost when reporting, because prices change |
 | Settings | Chunks per question, cut-off, search type, prompt and settings checksums | Same names as the eval output, so the two can be compared |
-| Chunks | For each chunk found: source id, start and end position, page checksum, rank, score, and whether it was cited | The text can be looked up in the local index or download while that version is kept |
+| Chunks | For each chunk found: source id, start and end position, page checksum, rank, score, and whether it was cited | The text can be looked up in the local index or download while that version is kept. After a re-index or a new download it may be gone: the checksum shows that the page changed, but cannot bring the text back |
 | Guardrails | Check name, decision, reason code, numbers | See below |
 
 Reasons are fixed codes, never copied text:
@@ -261,9 +261,10 @@ All use `FakeGenerator`, `HashEmbedder`, a temporary folder and a fake clock. Th
 - **Each outcome:** the expected steps, guardrail decisions and status, including a model error part-way through.
 - **Leaks, the most important test:** put a unique marker in the question, a chunk, the model's reply, the API key, the server address and an error message. Run every outcome, then search the raw bytes of the trace file for each marker. None may appear.
 - **Failure:** with the trace file locked or read-only, the answer is unchanged and a warning is printed.
-- **Deletion:** old traces go, new ones stay, and the deleted bytes are gone from the file.
-- **Threads:** several requests to `serve` give separate, complete traces.
-- **Audit:** an action with no approval, a second request after a no, an unwritable file, a crash between `started` and the result, and an edited record.
+- **Deletion:** old traces go, new ones stay, and the deleted bytes are gone from the database file and any journal or write-ahead file beside it. This says nothing about backups or copies.
+- **Threads:** several requests to `serve` give separate, complete traces, also when they save at the same moment and SQLite has to make one wait.
+- **Question text, only if that setting is built:** nothing is stored while it is off, and the text is gone after 7 days when it is on.
+- **Audit:** an action with no approval, a second request after a no, an unwritable file, a crash between `started` and the result, and an edited record. An action with no result is shown as "outcome unknown", not as failed.
 
 ### Measures of success
 
@@ -272,7 +273,7 @@ All use `FakeGenerator`, `HashEmbedder`, a temporary folder and a fake clock. Th
 | Deciding step in the trace matches the refusal eval | 38 of 38 development questions |
 | Markers found in the leak test | 0 |
 | Eval outcomes that change when tracing is on | 0, comparing two runs with the same models. If any differ, first repeat a run without tracing to see how much the model varies by itself |
-| Added time per question | Median under 50 ms. Model calls average 3.9 s in the README's baseline |
+| Added time per question | Median under 50 ms. This is a first guess, to be checked in task 3. Model calls average 3.9 s in the README's baseline |
 | Actions with no earlier matching approval | 0 |
 
 The 38 of 38 is a check that the records are right. It says nothing about how good the guardrails are, which is the refusal eval's job.
@@ -310,3 +311,4 @@ What an audit trail needs from the agent, checked against the code:
 | 6 | If the agent is not built, what happens to Week 9? | No longer needed | The agent is built, so the audit trail goes ahead |
 | 7 | Do Weeks 7-9 belong in this repo? | Settled by `PLAN.md` | Yes: it now says that all of it is part of this repo's plan. Each piece still needs the owner's go-ahead |
 | 8 | What happens to the agent's run log? | Open | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |
+| 9 | How does the audit trail say who acted? | Open | `agent` or `person`, never a name. One person uses this on their own computer, so a name adds personal data and no information |
