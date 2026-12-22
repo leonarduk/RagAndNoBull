@@ -19,14 +19,18 @@ def sign_test(better: int, worse: int) -> float:
     return min(1.0, 2 * tail)
 
 
-def compare(before: dict, after: dict, k: int = 5) -> dict:
-    """Which questions got better or worse. Retrieval: every passage found in the top k. Refusal: the right outcome."""
+def compare(before: dict, after: dict, k: int = 5, characters: int | None = None) -> dict:
+    """Which questions got better or worse. Refusal: the right outcome. Retrieval: every passage found in the top k,
+    or in the chunks that fit in a number of characters, which is fair to runs with different chunk sizes."""
     for key in SAME:
         if before[key] != after[key]:
             raise EvalError(f"the runs differ in {key}: {before[key]} and {after[key]}")
-    if before["suite"] == "retrieval" and k > min(before["mrr_depth"], after["mrr_depth"]):
-        raise EvalError(f"k={k} is deeper than one of the runs searched")
-    old, new = ({r["id"]: _passed(run["suite"], r, k) for r in run["results"]} for run in (before, after))
+    if before["suite"] == "retrieval":
+        if characters and characters > min(run.get("characters_searched", 0) for run in (before, after)):
+            raise EvalError(f"one of the runs did not search {characters} characters")
+        if not characters and k > min(before["mrr_depth"], after["mrr_depth"]):
+            raise EvalError(f"k={k} is deeper than one of the runs searched")
+    old, new = ({r["id"]: _passed(run["suite"], r, k, characters) for r in run["results"]} for run in (before, after))
     if old.keys() != new.keys():
         raise EvalError(f"the runs cover different questions: {', '.join(sorted(old.keys() ^ new.keys()))}")
     better = [i for i in old if new[i] and not old[i]]
@@ -35,7 +39,9 @@ def compare(before: dict, after: dict, k: int = 5) -> dict:
             "better": better, "worse": worse, "p": sign_test(len(better), len(worse))}
 
 
-def _passed(suite: str, result: dict, k: int) -> bool:
+def _passed(suite: str, result: dict, k: int, characters: int | None) -> bool:
+    if suite == "retrieval" and characters:
+        return all(p["characters"] is not None and p["characters"] <= characters for p in result["passages"])
     if suite == "retrieval":
         return all(p["rank"] is not None and p["rank"] <= k for p in result["passages"])
     return result["correct"]
@@ -46,12 +52,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("-k", type=int, nargs="+", default=[5], help="retrieval: cut-offs to compare (default 5)")
+    parser.add_argument("--characters", type=int, nargs="+", default=[], metavar="N",
+                        help="retrieval: compare the chunks that fit in N characters instead of the top k")
     args = parser.parse_args(argv)
     try:
         before, after = (json.loads(path.read_text(encoding="utf-8")) for path in (args.before, args.after))
-        for k in args.k if before["suite"] == "retrieval" else args.k[:1]:
-            result = compare(before, after, k)
-            label = f"every passage found, k={k}" if before["suite"] == "retrieval" else "right outcome"
+        if before["suite"] != "retrieval":
+            cuts = [("right outcome", {})]
+        elif args.characters:
+            cuts = [(f"every passage found in {n} characters", {"characters": n}) for n in args.characters]
+        else:
+            cuts = [(f"every passage found, k={k}", {"k": k}) for k in args.k]
+        for label, cut in cuts:
+            result = compare(before, after, **cut)
             print(f"{label}: {result['before']}/{result['questions']} -> {result['after']}/{result['questions']}")
             print(f"  better: {_names(result['better'])}\n  worse:  {_names(result['worse'])}")
             print(f"  sign test p={result['p']:.3f}: {'clear effect' if result['p'] < 0.05 else 'no clear effect'}")

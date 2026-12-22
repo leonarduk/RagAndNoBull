@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None, generator: Generator | None = None) -> i
                         help="retrieval (default) scores search only; refusal asks the model every question")
     parser.add_argument("-k", type=int, nargs="+",
                         help="retrieval: cut-offs to report (default 1 3 5 10); refusal: chunks per question (default 10)")
+    parser.add_argument("--characters", type=int, nargs="+", default=[], metavar="N",
+                        help="retrieval: also score the chunks that fit in N characters, to compare chunk sizes fairly")
     parser.add_argument("--include-unverified", action="store_true", help="debugging only: also run unchecked questions")
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--data-root", default="data")
@@ -62,7 +64,7 @@ def _run(args, generator: Generator | None) -> int:
                                                 args.data_root, args.include_unverified)
         else:
             summary, results = retrieval.evaluate(corpus, store, embedder, args.k or [1, 3, 5, 10], args.data_root,
-                                                  args.include_unverified)
+                                                  args.include_unverified, args.characters)
     finally:
         store.close()
     now = dt.datetime.now(dt.timezone.utc)
@@ -90,6 +92,9 @@ def _print_retrieval(summary: dict, results: list[retrieval.QuestionResult]) -> 
         low, high = row["complete_interval"]
         found = f"{row['complete']}/{total}"
         print(f"{row['k']:>3}  {row['recall']:>6.3f}  {found:>19}  {f'{low:.0%}-{high:.0%}':>12}  {row['mean_characters']:>10}")
+    for row in summary["within_characters"]:
+        low, high = row["complete_interval"]
+        print(f"within {row['characters']} characters: every passage found for {row['complete']}/{total}, {low:.0%}-{high:.0%}")
     print(f"\nMRR@{summary['mrr_depth']}: {summary['mrr']:.3f}\n\nrank at which each needed passage is complete:")
     for result in results:
         ranks = ", ".join(str(p.rank) if p.rank else f"not found ({int(p.coverage * 100)}% covered)" for p in result.passages)
@@ -102,7 +107,7 @@ def _retrieval_details(result: retrieval.QuestionResult) -> dict:
         "id": result.id,
         "verified": result.verified,
         "reciprocal_rank": result.reciprocal_rank,
-        "passages": [{"rank": p.rank, "coverage": round(p.coverage, 3)} for p in result.passages],
+        "passages": [{"rank": p.rank, "characters": result.characters(p.rank), "coverage": round(p.coverage, 3)} for p in result.passages],
         "chunks": [{"source_id": c.source_id, "chunk_index": c.chunk_index, "score": round(c.score, 4)} for c in result.chunks],
     }
 
