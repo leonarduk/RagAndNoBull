@@ -12,10 +12,11 @@ try:
 except ImportError:
     pytest.skip("needs the mcp extra (version 2)", allow_module_level=True)
 
-from app.answer import LIVE_DATA, Answer
+from app.answer import ANSWERED, LIVE_DATA, Answer, Citation
 from app.cli import main
 from app.live import Download, LookupFailed
 from app.providers import ProviderError
+from app.rag import RetrievedChunk
 from app.train_times import TimetableSource, TrainTimes
 from app.weather import Weather, WeatherSource
 from gtfs_sample import make_zip
@@ -103,6 +104,16 @@ def test_ask_documents_passes_a_refusal_on_as_a_normal_result(tmp_path):
     assert [r.is_error for r in results] == [False, False] and opened == [1]
     assert results[0].structured_content == {"kind": "stored_documents", "status": "live_data", "answer": None,
                                              "message": "Look elsewhere.", "sources": [], "model": None}
+
+
+def test_ask_documents_cites_its_sources_without_quoting_them(tmp_path):
+    chunk = RetrievedChunk(1, 0.9, "s", 0, "Original page text", 0, 18, "Rules", "https://example.test/", "none stated", "2030-01-01", "x")
+    answer = Answer(ANSWERED, "Two bags [1].", "m", [Citation(1, chunk)], [chunk])
+    _, [result] = session(tmp_path, ("ask_documents", {"question": "How many bags?"}), documents=lambda: lambda question: answer)
+    assert result.structured_content["answer"] == "Two bags [1]."
+    assert result.structured_content["sources"] == [{"number": 1, "title": "Rules", "url": "https://example.test/",
+                                                     "retrieved_on": "2030-01-01", "licence": "none stated", "community": False}]
+    assert "Original page text" not in result.content[0].text
 
 
 def test_ask_documents_hides_the_reason_for_a_failure_and_recovers(tmp_path, capsys):

@@ -108,7 +108,10 @@ class _Documents:
         except Exception:
             traceback.print_exc()
             return self._failed("unexpected error: the server's log has the reason")
-        return _result({"kind": "stored_documents", **answer_json(answer)})
+        data = answer_json(answer)
+        for source in data["sources"]:
+            del source["snippet"]  # the assistant may be a hosted model, and some sources do not allow reuse of their text
+        return _result({"kind": "stored_documents", **data})
 
     @staticmethod
     def _failed(message: str) -> CallToolResult:

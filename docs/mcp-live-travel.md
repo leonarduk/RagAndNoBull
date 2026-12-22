@@ -170,7 +170,7 @@ AI assistant  <-- MCP over stdio -->  MCP server (thin)
 
 There are two times because the timetable file is kept locally and reused for up to 24 hours: `fetched_at` is the download and `looked_up_at` is the question. If a newer file cannot be fetched after 24 hours, the lookup fails rather than using the old one. Forecasts are reused for 30 minutes.
 
-`ask_documents` returns what `POST /ask` returns today, plus `"kind": "stored_documents"`. Its sources have a `retrieved_on` date. The two kinds of evidence are never merged into one result.
+`ask_documents` returns what `POST /ask` returns today, plus `"kind": "stored_documents"` and without the quotes from each page. Many assistants run on hosted models, and Renfe's website does not allow its text to be reused. The answer itself, in the model's own words, is still passed on. Its sources have a `retrieved_on` date. The two kinds of evidence are never merged into one result.
 
 ### When a lookup cannot answer
 
