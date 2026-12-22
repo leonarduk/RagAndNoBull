@@ -8,7 +8,7 @@ from pathlib import Path
 from app.chunking import chunk_text
 from app.documents import read_document
 from app.fetch import read_meta
-from app.providers import Embedder
+from app.providers import Embedder, is_hosted
 from app.sources import SourceEntry, corpus_raw_dir, load_sources
 from app.store import NewChunk, Store
 
@@ -55,6 +55,8 @@ def ingest_source(
 
     Embedding happens before the old chunks are deleted, so a failed run leaves the index unchanged.
     """
+    if entry.local_only and is_hosted(embedder):
+        raise IngestError("marked local_only, so its text is not sent to a hosted embedding model: use a local one")
     raw_dir = Path(raw_dir)
     meta = read_meta(raw_dir, entry.id)
     if meta is None:

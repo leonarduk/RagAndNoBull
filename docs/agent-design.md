@@ -174,5 +174,5 @@ The invented trips are not golden questions, and the eval never asks the stored 
 - **Speed.** The first real run took 39 seconds, with 6 lookups.
 - **Direct trains, one trip and one date only.** There are no return journeys, flights or hotels.
 - **It can ask the wrong question.** The report shows each question it asked, so a gap can be seen.
-- **The answers can still be wrong.** They come from `ask_documents`, whose answers have not been measured yet. In the first real run, one answer said only that the sources did not cover the question, and still counted as answered.
+- **The answers can still be wrong.** They come from `ask_documents`, whose answer quality has an eval but no published results yet. In the first real run, one answer said only that the sources did not cover the question, and still counted as answered.
 - **A name that matches several stations is reported, not asked about.** Run it again with the full station name.

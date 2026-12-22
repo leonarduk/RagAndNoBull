@@ -6,6 +6,7 @@ judge) is assigned a profile and a model name. Model names live in configuration
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -31,6 +32,20 @@ class ConfigError(Exception):
 
 class ProviderError(Exception):
     """A provider call failed or the server is not reachable."""
+
+
+def on_this_computer(url: str) -> bool:
+    """Whether a server address certainly points at this computer. Anything unclear counts as no."""
+    try:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        return host == "localhost" or ipaddress.ip_address(host).is_loopback
+    except ValueError:  # not a valid address, or a name that is not localhost
+        return False
+
+
+def is_hosted(client: object) -> bool:
+    """Whether what this embedder or generator is given leaves the computer. One that does not say counts as hosted."""
+    return getattr(client, "hosted", True) is not False
 
 
 @dataclass(frozen=True)
@@ -63,6 +78,12 @@ class RoleAssignment:
     add_headings: bool = False  # embed role only: embed each chunk with its page title and headings in front
     min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
+
+    @property
+    def hosted(self) -> bool:
+        """Decided by the server's address, not its name. Ollama runs models tagged "cloud" on its own servers, even
+        when it is called on this computer."""
+        return not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -156,6 +177,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 
 class Embedder(Protocol):
     model_name: str
+    hosted: bool  # texts leave this computer; see is_hosted
     index_name: str  # what the store records: the model plus anything else that changes document vectors
     add_headings: bool  # ingest puts the page title and headings in front of each chunk before embedding it
 
@@ -168,6 +190,7 @@ class Embedder(Protocol):
 
 class Generator(Protocol):
     model_name: str
+    hosted: bool  # messages leave this computer; see is_hosted
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         """Return the model's reply text for chat-style messages."""
@@ -193,8 +216,10 @@ class ToolModel(Protocol):
 def _urllib_transport(url: str, headers: dict, payload: dict | None, timeout: float = 120) -> dict:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers, method="GET" if payload is None else "POST")
+    # A proxy set in the environment would carry text meant for a server on this computer to another one.
+    handlers = [urllib.request.ProxyHandler({})] if on_this_computer(url) else []
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")[:300]
@@ -207,6 +232,7 @@ class _OpenAICompat:
     def __init__(self, assignment: RoleAssignment, transport: Transport | None = None):
         self.assignment = assignment
         self.model_name = assignment.model
+        self.hosted = assignment.hosted
         self._transport = transport or _urllib_transport
 
     def _call(self, path: str, payload: dict | None) -> dict:
@@ -290,8 +316,7 @@ def _tool_call(call: dict) -> ToolCall:
 
 def require_local(assignment: RoleAssignment) -> None:
     """Refuse a model that runs somewhere else, for work that involves personal details."""
-    host = urllib.parse.urlsplit(assignment.profile.base_url).hostname
-    if host not in ("localhost", "127.0.0.1", "::1") or assignment.model.endswith("cloud"):  # Ollama passes these on
+    if assignment.hosted:
         raise ConfigError(f"{assignment.describe()}: this needs a model that runs on this computer, "
                           "because it handles personal details")
 
@@ -331,6 +356,7 @@ class HashEmbedder:
     """
 
     add_headings = False
+    hosted = False
 
     def __init__(self, dim: int = 256):
         self.dim = dim
@@ -354,6 +380,8 @@ class HashEmbedder:
 
 class FakeGenerator:
     """Returns scripted replies and records the messages it was given."""
+
+    hosted = False
 
     def __init__(self, replies: Sequence[str] | Callable[[list[dict]], str] = ("ok",), model_name: str = "fake-model"):
         self.model_name = model_name
