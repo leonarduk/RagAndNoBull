@@ -3,6 +3,8 @@
 The two checks are separate calls. The first sees the owner's expected answer but no sources, and the second sees the
 sources but not the expected answer, so neither can lean on what it should not know. A judge can be wrong: check its
 verdicts by hand before trusting the totals.
+
+A hosted judge gets nothing about a question that involves a source marked local_only (see judge_answer).
 """
 from __future__ import annotations
 
@@ -12,12 +14,12 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Collection, Sequence
 
 from app.answer import ANSWERED, build_messages
-from app.golden import load_golden
-from app.providers import Embedder, Generator, ProviderError
-from app.sources import community_ids
+from app.golden import load_golden, parse_passages
+from app.providers import Embedder, Generator, ProviderError, is_hosted
+from app.sources import community_ids, shareable_ids
 from app.store import Store
 from evals import refusal
 from evals.common import proportion
@@ -68,6 +70,7 @@ class AnswerResult:
     claims: list[dict] | None = None
     failures: list[str] = field(default_factory=list)
     judge_tokens: tuple[int, int] = (0, 0)  # prompt, reply
+    withheld: list[str] = field(default_factory=list)  # sources that kept this question from a hosted judge
 
     @property
     def supported(self) -> bool | None:
@@ -110,11 +113,28 @@ def read_support(reply: str | None) -> list[dict]:
     return claims
 
 
-def judge_answer(asked: RefusalResult, expected_answer: str, community: set[str], make_judge: Callable[[], Generator]) -> AnswerResult:
-    """Grade one answer. A refusal has nothing to grade, and a question that should be refused has no expected answer."""
+def expected_sources(row: dict) -> set[str]:
+    """Every source the owner's notes for a golden question may draw on."""
+    named = {part.split(":")[0].strip() for part in (row.get("expected_source") or "").split(";")}
+    quoted = {p.source_id for alternatives in parse_passages(row.get("expected_snippet") or "") for p in alternatives}
+    return (named | quoted) - {"", "none"}
+
+
+def judge_answer(asked: RefusalResult, expected_answer: str, community: Collection[str], make_judge: Callable[[], Generator],
+                 shareable: Collection[str] = (), noted: Collection[str] = ()) -> AnswerResult:
+    """Grade one answer. A refusal has nothing to grade, and a question that should be refused has no expected answer.
+
+    shareable holds the sources whose text may go to a hosted judge, and noted those behind the expected answer. If any
+    other source is involved, a hosted judge gets neither check. Removing only that source's extracts would make true claims
+    look unsupported, and the answer and the notes can repeat its text, so the correctness check could leak it too.
+    An answerable question is left out even if it was refused: counting only its refusals would lower the score unfairly.
+    """
+    judge, tokens, failures = make_judge(), [0, 0], []
+    kept_here = sorted(({chunk.source_id for chunk in asked.answer.chunks} | set(noted)) - set(shareable))
+    if kept_here and is_hosted(judge) and (asked.answer.status == ANSWERED or asked.expected == ANSWER and not asked.blocked):
+        return AnswerResult(asked, expected_answer, withheld=kept_here)
     if asked.answer.status != ANSWERED:
         return AnswerResult(asked, expected_answer)
-    judge, tokens, failures = make_judge(), [0, 0], []
 
     def ask(system: str, user: str, read: Callable):
         problem = ""
@@ -156,10 +176,15 @@ def evaluate(
 ) -> tuple[dict, list[AnswerResult]]:
     """Answer every eligible golden question, then judge the answers. Held-out questions are never run or sent."""
     summary, asked = refusal.evaluate(corpus_dir, store, embedder, generator, k, min_score, data_root, include_unverified, hybrid)
-    notes = {row["id"]: row.get("expected_answer_notes") or "" for row in load_golden(Path(corpus_dir))}
-    community = community_ids(corpus_dir)
+    rows = {row["id"]: row for row in load_golden(Path(corpus_dir))}
+    community, shareable = community_ids(corpus_dir), shareable_ids(corpus_dir)
+
+    def judge(result: RefusalResult) -> AnswerResult:
+        row = rows[result.id]
+        return judge_answer(result, row.get("expected_answer_notes") or "", community, make_judge, shareable, expected_sources(row))
+
     with ThreadPoolExecutor(workers) as pool:  # make_judge gives each question its own client, so token counts do not mix
-        results = list(pool.map(lambda r: judge_answer(r, notes[r.id], community, make_judge), asked))
+        results = list(pool.map(judge, asked))
     prompts = CORRECTNESS_PROMPT + SUPPORT_PROMPT
     return {
         **summary,
@@ -170,8 +195,8 @@ def evaluate(
 
 
 def summarise(results: Sequence[AnswerResult]) -> dict:
-    """A refused question counts against "correct". Answers the judge failed on are left out and reported."""
-    answerable = [r for r in results if r.asked.expected == ANSWER]
+    """A refused question counts against "correct". Answers the judge failed on or was not sent are left out and reported."""
+    answerable = [r for r in results if r.asked.expected == ANSWER and not r.asked.blocked and not r.withheld]
     failed_grade = [r for r in answerable if r.asked.answer.status == ANSWERED and r.verdict is None]
     graded = [r for r in answerable if r.verdict]
     checked = [r for r in results if r.claims is not None]
@@ -185,6 +210,7 @@ def summarise(results: Sequence[AnswerResult]) -> dict:
         "cited": proportion(sum(bool(r.cited) for r in checked), len(checked)),
         "claims": sum(len(r.claims) for r in checked),
         "claims_unsupported": sum(not claim["supported"] for r in checked for claim in r.claims),
+        "withheld": sum(bool(r.withheld) for r in results),
         "judge_failures": sum(len(r.failures) for r in results),
         "judge_prompt_tokens": sum(r.judge_tokens[0] for r in results),
         "judge_reply_tokens": sum(r.judge_tokens[1] for r in results),

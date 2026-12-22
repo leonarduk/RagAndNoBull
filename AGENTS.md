@@ -12,7 +12,7 @@ Status: early. Built so far: provider interface, chunking, document conversion, 
 
 - **The repo is public and its history is permanent.** Never commit secrets, API keys, `.env` files, personal data (itineraries, bookings, names, passport details, budgets), private documents or downloaded corpora.
 - **Public sources only.** Every source is listed in its corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date. Commit URLs and a download script, not documents, unless the licence allows redistribution.
-- **Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only.** Real private data stays on local models.
+- **Hosted APIs (DeepSeek, Azure, Bedrock) get public documents only, and never a source marked `local_only: true`** in `sources.yaml`. Real private data stays on local models. The code enforces the mark (`tests/test_local_only.py`), but it cannot stop an agent: if you run on a hosted model, do not open those downloads, index rows or saved eval output that quotes them.
 - **`main` only accepts pull requests.** A GitHub ruleset blocks direct pushes, force pushes and deletion, for the owner too. Work on a branch. Do not push it, open a pull request or merge one without an explicit instruction from the owner.
 - **Do not add a dependency, framework or feature outside the plan** without asking. Hand-roll first; compare frameworks later.
 - **Never tune against the held-out golden questions** (marked in the golden set). They are run once, at the end of Week 3.

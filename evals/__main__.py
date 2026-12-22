@@ -137,12 +137,14 @@ def _print_refusal(summary: dict, results: list[refusal.RefusalResult]) -> None:
         count = f"{value['count']}/{value['total']}"
         print(f"{label:<42}{count:>6}  {interval}")
     print(f"{'replies rejected for bad citations':<42}{summary['rejected']:>6}")
+    if summary["blocked"]:
+        print(f"{'not asked: local-only text, hosted model':<42}{summary['blocked']:>6}  left out of the counts above")
     if summary["model_calls"]:
         print(f"\n{summary['model_calls']} model calls, {summary['mean_seconds_per_model_call']}s each on average, "
               f"{summary['total_tokens'] if summary['total_tokens'] is not None else 'unknown'} tokens in total")
     print()
     for result in results:
-        print(f"  Q{result.id}: should {result.expected}, {result.outcome}{'' if result.correct else '   <-- wrong'}")
+        print(f"  Q{result.id}: should {result.expected}, {result.outcome}{'' if result.correct or result.blocked else '   <-- wrong'}")
 
 
 def _refusal_details(result: refusal.RefusalResult) -> dict:
@@ -152,7 +154,7 @@ def _refusal_details(result: refusal.RefusalResult) -> dict:
         "verified": result.verified,
         "expected": result.expected,
         "outcome": result.outcome,
-        "correct": result.correct,
+        "correct": None if result.blocked else result.correct,
         "best_score": round(max(c.score for c in result.answer.chunks), 4) if result.answer.chunks else None,
         "seconds": round(result.seconds, 2),
         "tokens": result.tokens,
@@ -172,11 +174,14 @@ def _print_answers(summary: dict, results: list[answers.AnswerResult]) -> None:
         count = f"{value['count']}/{value['total']}"
         print(f"{label:<42}{count:>6}  {interval}")
     print(f"\nnot correct: {summary['partly']} partly, {summary['wrong']} wrong, {summary['not_answered']} not answered")
+    if summary["withheld"] or summary["blocked"]:
+        print(f"left out because of local-only sources: {summary['withheld']} questions not sent to the hosted judge, "
+              f"{summary['blocked']} questions not sent to the hosted model")
     print(f"{summary['claims_unsupported']} of {summary['claims']} claims unsupported; {summary['judge_failures']} judge failures; "
           f"judge tokens: {summary['judge_prompt_tokens']} in, {summary['judge_reply_tokens']} out\n")
     for r in results:
         support = "" if r.claims is None else f", {'supported' if r.supported else 'NOT SUPPORTED'}, {'cited' if r.cited else 'CITATION WRONG'}"
-        print(f"  Q{r.asked.id}: {r.verdict or r.asked.outcome}{support}{'   judge failed' if r.failures else ''}")
+        print(f"  Q{r.asked.id}: {'not judged (local-only source)' if r.withheld else r.verdict or r.asked.outcome}{support}{'   judge failed' if r.failures else ''}")
 
 
 def _answer_details(result: answers.AnswerResult) -> dict:
@@ -185,7 +190,8 @@ def _answer_details(result: answers.AnswerResult) -> dict:
         **_refusal_details(result.asked),
         "question": result.asked.question,
         "expected_answer": result.expected_answer,
-        "correct": result.correct,
+        "correct": None if result.withheld or result.asked.blocked else result.correct,
+        "withheld": result.withheld,
         "verdict": result.verdict,
         "relevant": result.relevant,
         "reason": result.reason,

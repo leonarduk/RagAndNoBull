@@ -4,6 +4,7 @@
 # checked_on is the date the licence was last checked. The retrieval date of each
 # document is written by the download script when it fetches the page.
 # licence_verified: false means the licence has not been confirmed from the publisher.
+# local_only: true means its text is never sent to a model on another computer.
 # community: true means volunteers write it, so the other sources win when they disagree.
 
 sources:
@@ -84,6 +85,7 @@ sources:
     notes: Share-alike. Community-written, so official sources take precedence on entry rules.
 
   - id: renfe-luggage
+    local_only: true
     title: Renfe, carrying luggage on the train
     url: https://www.renfe.com/es/en/travel/informacion-util/luggage/politica-de-equipajes
     publisher: Renfe Viajeros
@@ -95,6 +97,7 @@ sources:
     notes: URL only. Check the site's terms and robots rules before fetching automatically. Rules differ for Avlo and for Catalonia trains.
 
   - id: renfe-special-luggage
+    local_only: true
     title: Renfe, special luggage
     url: https://www.renfe.com/es/en/travel/useful-information/luggage/equipajes-especiales
     publisher: Renfe Viajeros
