@@ -145,6 +145,7 @@ One change at a time, compared question by question with the starting point abov
 | 3. Merge keyword search into vector search | 20/29 (better: Q30; worse: Q6, Q7, Q8, Q18, Q21; p=0.22) | 26/29 (worse: Q2, Q14; p=0.50) | 35/38 (no question changed) | No clear effect | No, off by default |
 | 4. Rerank the top 20 with a small model | 25/29 (better: Q2, Q14, Q30; worse: Q8, Q21; p=1.00). Main measure, k=3: 22/29, up from 17 (7 better, 2 worse; p=0.18) | 28/29 (no question changed) | 33/38 (worse: Q13, Q33; p=0.50) | No clear effect | No, off by default |
 | 6. Prompt wording for Q9, Q16, Q17 and Q20, nine versions | Not run: search is unchanged | Not run | 35/38 to 37/38 | Fixes came with new mistakes | No, prompt unchanged |
+| 7. A second check on each answer by the same local model, two wordings | Not run: search is unchanged | Not run | Not run | Missed more than half of the bad replies | No, not built |
 
 **Experiment 1 (22 December 2026):**
 
@@ -209,6 +210,23 @@ To repeat it, start `llama-server` as shown in `config.example.yaml`, add the `l
 - **Small edits reach far:** each wording changed the text of 21 to 25 of the 38 replies.
 - **Limits:** these questions had already been studied, so this is tuning on the development set. Claude compared the changed replies with the expected answers, and no person has checked that. The changed replies to Q5, Q6, Q8, Q9 and Q47 can quote Renfe's pages and were not read, so only their outcomes count here. The hosted judge was not used.
 - **Setup:** golden set `9a7410418b7e`, starting prompt `c58b812fb127`; everything else as the starting point.
+
+**Experiment 7 (22 December 2026): a second check on each answer.** It failed at the first stage, so it was not built into the service.
+
+- **What was tried:** after an answer is written, the same local model is asked whether the sources support it. An unsupported answer would become a refusal. Two wordings: A gives one verdict on the weakest statement, and B gives one for each sentence.
+- **The test, fixed before the first call:** 26 saved replies to eight questions to choose a wording, then 65 replies to other questions to score it. Neither wording passed the first stage, so the second was not run. Nothing is known about how the check would do on Q9, Q16 or Q17.
+
+| Replies blocked | Needed, in each run | A, run 1 | A, run 2 | B, run 1 | B, run 2 |
+| --- | --- | --- | --- | --- | --- |
+| Bad replies to Q12 | at least 2 of 3 | 1 | 2 | 1 | 1 |
+| Bad replies to Q44 | at least 6 of 8 | 4 | 3 | 4 | 2 |
+| Good replies | at most 1 of 15 | 1 | 1 | 2 | 2 |
+
+- **How it failed:** A often picked out the faulty statement, quoted the source that contradicts it, and still called it supported. B sometimes judged one sentence of two, or compared a sentence about food with the passport rules. A blocked the good reply to Q7, and B both good replies to Q44.
+- **Repeats:** the two runs disagreed on 2 of 26 replies for each wording.
+- **Added time:** about 3 seconds per answer for A and 4 for B (medians), when nothing else was using the model.
+- **Limits:** 27 of the 104 calls took over 12 seconds, probably because other work was using the model. Those verdicts are kept. Each wording had already missed a mark in its first run, on replies checked at normal speed. No person has checked the labels: 18 of the 26 rest only on Claude's reading, including all eight bad Q44 replies. Without Q44's bad replies, both wordings still miss the mark for Q12.
+- **Setup:** `qwen3.5:9b`, temperature 0, thinking off, through Ollama's own address, which gives an error if a prompt is too long. The longest was 2,394 tokens. Snapshot and golden set as for experiment 4.
 
 ### Run 0: retrieval baseline (21 December 2026)
 
