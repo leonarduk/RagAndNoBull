@@ -142,7 +142,7 @@ class Trace:
     """One question's trace. With no arguments it records nothing, so code can use it without asking if tracing is on."""
 
     def __init__(self, tracer: Tracer | None = None, now: Callable[[], int] = time.time_ns, **fields):
-        self._tracer = tracer or NoOpTracer()
+        self._tracer, self._chunks, self._cited = tracer or NoOpTracer(), [], set()
         started, tick = now(), time.perf_counter_ns()  # the clock can be adjusted while a step runs; perf_counter cannot
         self._time = lambda: started + time.perf_counter_ns() - tick
         self._root = self._tracer.start_span("question", Context(), attributes=_present(fields), start_time=started)
@@ -168,7 +168,18 @@ class Trace:
     def add_chunk(self, **fields) -> None:
         self._root.add_event(_CHUNK, _present(fields), self._time())
 
+    def found(self, chunks: Sequence) -> None:
+        """The chunks in use now, in order. The last call is the one saved, also when a later step fails."""
+        self._chunks = list(chunks)
+
+    def finish(self, answer) -> None:
+        self.set(status=answer.status)
+        self._cited = {citation.number for citation in answer.citations}
+
     def end(self) -> None:
+        for number, chunk in enumerate(self._chunks, start=1):
+            fields = {name: getattr(chunk, name) for name in CHUNK_FIELDS if name != "cited"}
+            self.add_chunk(**fields, cited=number in self._cited)
         self._root.end(self._time())
 
 
@@ -197,6 +208,12 @@ class Tracing:
             raise
         finally:
             trace.end()
+
+
+def record_tokens(step: Span, usage: Mapping | None) -> None:
+    for field, key in ((INPUT_TOKENS, "prompt_tokens"), (OUTPUT_TOKENS, "completion_tokens")):
+        if isinstance(count := (usage or {}).get(key), int):  # only numbers: the server decides what is in here
+            step.set_attribute(field, count)
 
 
 def _present(fields: Mapping) -> dict:

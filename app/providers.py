@@ -10,6 +10,7 @@ import ipaddress
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -198,12 +199,21 @@ class Embedder(Protocol):
         """Embed one question for searching the index: a (dim,) float32 vector."""
 
 
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    usage: dict | None = None  # token counts, if the server reported them
+
+
 class Generator(Protocol):
     model_name: str
     hosted: bool  # messages leave this computer; see is_hosted
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         """Return the model's reply text for chat-style messages."""
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        """The same, with the token counts of this reply."""
 
 
 class Reranker(Protocol):
@@ -290,7 +300,21 @@ class OpenAIEmbedder(_OpenAICompat):
 
 
 class OpenAIGenerator(_OpenAICompat):
-    last_usage: dict | None = None  # token counts the server reported for the latest reply
+    def __init__(self, assignment: RoleAssignment, transport: Transport | None = None):
+        super().__init__(assignment, transport)
+        self._latest = threading.local()  # requests can overlap, and each must see its own counts
+
+    @property
+    def last_usage(self) -> dict | None:
+        """Token counts the server reported for the latest reply to this thread."""
+        return getattr(self._latest, "usage", None)
+
+    @last_usage.setter
+    def last_usage(self, usage: dict | None) -> None:
+        self._latest.usage = usage
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        return Reply(self.generate(messages, temperature), self.last_usage)
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         message = self._chat({"messages": messages, "temperature": temperature})
@@ -445,6 +469,9 @@ class FakeGenerator:
         reply = self._replies[min(self._index, len(self._replies) - 1)]
         self._index += 1
         return reply
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        return Reply(self.generate(messages, temperature))
 
 
 class FakeToolModel:

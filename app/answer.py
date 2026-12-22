@@ -14,6 +14,7 @@ from app.live_data import LiveDataRules
 from app.providers import Embedder, Generator, Reranker, is_hosted
 from app.rag import RetrievedChunk, depth, rerank, retrieve
 from app.store import Store
+from app.trace import Trace, record_tokens
 
 ANSWERED = "answered"
 LIVE_DATA = "live_data"  # refused before searching: no stored document can answer it
@@ -93,6 +94,7 @@ def answer_question(
     hybrid: bool = False,
     shareable: Collection[str] = (),
     reranker: Reranker | None = None,
+    trace: Trace | None = None,
 ) -> Answer:
     """Answer from the k closest chunks, or refuse: live data first, then no relevant source, then the model's own reply.
 
@@ -102,19 +104,34 @@ def answer_question(
     shareable holds the ids of sources whose text may go to a hosted model. If the search finds any other, a hosted model
     is not asked at all: an answer from what is left could miss the rule that matters, with no sign that it did.
     """
-    if live_data and live_data.matches(question):
-        return Answer(LIVE_DATA, live_data.message, "")
-    chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid)
-    if min_score is not None and (not chunks or max(chunk.score for chunk in chunks[:k]) < min_score):
-        return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
-    chunks = rerank(question, chunks, reranker, k)
-    kept_here = sorted({chunk.source_id for chunk in chunks} - set(shareable))
-    if kept_here and is_hosted(generator):
+    trace = trace or Trace()
+    if live_data:
+        with trace.step("live_data"):
+            live = live_data.matches(question)
+        if live:
+            return Answer(LIVE_DATA, live_data.message, "")
+    chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid, trace=trace)
+    trace.found(chunks[:k])
+    if min_score is not None:
+        with trace.step("relevance"):
+            too_far = not chunks or max(chunk.score for chunk in chunks[:k]) < min_score
+        if too_far:
+            return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
+    chunks = rerank(question, chunks, reranker, k, trace)
+    trace.found(chunks)
+    with trace.step("hosted_model"):
+        kept_here = sorted({chunk.source_id for chunk in chunks} - set(shareable))
+        blocked = bool(kept_here) and is_hosted(generator)
+    if blocked:
         return Answer(BLOCKED, "", "", chunks=chunks, problem=f"the search found text from {', '.join(kept_here)}, which may not be "
                       f"sent to a hosted model ({generator.model_name}): use a local model for this question")
     chunks = sorted(chunks, key=lambda chunk: chunk.source_id in community)  # the model tends to lead with what it reads first
-    reply = generator.generate(build_messages(question, chunks, community))
-    return check_reply(reply, chunks, generator.model_name, community)
+    trace.found(chunks)
+    with trace.step("generate") as step:
+        reply = generator.reply(build_messages(question, chunks, community))
+        record_tokens(step, reply.usage)
+    with trace.step("citations"):
+        return check_reply(reply.text, chunks, generator.model_name, community)
 
 
 def check_reply(reply: str | None, chunks: Sequence[RetrievedChunk], model: str, community: Collection[str] = ()) -> Answer:
