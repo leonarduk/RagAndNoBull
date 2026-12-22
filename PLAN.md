@@ -43,6 +43,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Answer eval and its first run (Week 2) | Provisional | `evals/answers.py`; `README.md`: 20/29 correct and 20/30 fully supported, by the judge's marking. No person has checked the verdicts (rule 9) |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
+| Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-3) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 12 ms per question |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept; (7) a second check on each answer by the local model, two wordings, neither passed |
 | pgvector store, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
@@ -100,6 +101,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
 | `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
 | `app/weather.py` | Looks up the forecast for one place and day |
+| `app/trace.py` | Traces of each question, made with OpenTelemetry and saved to SQLite: `TraceStore` saves, reads and deletes by age, and keeps only a fixed list of fields |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
 | `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask`, `serve`, `mcp` and `agent`, each followed by `<corpus>` (then the question for `search` and `ask`, or the request for `agent`) |
@@ -203,7 +205,7 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 
 - Eval run in CI: gate on retrieval only. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
 - Failure handling: empty retrieval, malformed documents, model errors, timeouts.
-- Structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
+- **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
 - README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
 - One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.

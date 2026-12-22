@@ -336,3 +336,11 @@ def test_a_failed_ollama_call_never_shows_an_earlier_calls_token_counts():
     with pytest.raises(ProviderError, match="ran out of tokens"):
         generator.generate([])
     assert generator.last_usage["total_tokens"] == 7  # its own counts, not the first call's 12
+
+
+def test_tracing_is_on_for_30_days_unless_the_config_says_otherwise():
+    settings = [parse_config({"tracing": section} if section else {}) for section in (None, {"enabled": False}, {"keep_days": 7})]
+    assert [(config.tracing, config.keep_traces_days) for config in settings] == [(True, 30), (False, 30), (True, 7)]
+    for section in ({"keep_days": 0}, {"keep_days": "30"}, {"enabled": "no"}):
+        with pytest.raises(ConfigError, match="tracing: "):
+            parse_config({"tracing": section})

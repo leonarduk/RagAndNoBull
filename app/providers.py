@@ -10,6 +10,7 @@ import ipaddress
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -101,6 +102,8 @@ class Config:
     store_path: str = "data/{corpus}/index.sqlite"
     hybrid: bool = False  # merge a keyword search into the vector search
     rerank: int = 0  # how many search results the rerank model puts in a new order; 0 is off
+    tracing: bool = True  # save a trace of each question; see app/trace.py
+    keep_traces_days: int = 30
     raw: dict = field(default_factory=dict, compare=False)
 
     def role(self, name: str) -> RoleAssignment:
@@ -129,6 +132,15 @@ def _flag(where: str, key: str, value: object) -> bool:
     if value is None or isinstance(value, bool):
         return bool(value)
     raise ConfigError(f"{where}: {key} must be true or false, not {value!r}")
+
+
+def _tracing(section: dict) -> dict:
+    """Both settings have a default, so a config.yaml from before tracing still works."""
+    enabled, days = section.get("enabled"), section.get("keep_days")
+    if _count("tracing", "keep_days", 1 if days is None else days) < 1:
+        raise ConfigError("tracing: keep_days must be 1 or more; to stop tracing, set enabled to false")
+    return {"tracing": True if enabled is None else _flag("tracing", "enabled", enabled),
+            "keep_traces_days": 30 if days is None else days}
 
 
 def parse_config(data: dict) -> Config:
@@ -177,6 +189,7 @@ def parse_config(data: dict) -> Config:
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
         hybrid=_flag("search", "hybrid", search.get("hybrid")),
         rerank=_count("search", "rerank", search.get("rerank")),
+        **_tracing(data.get("tracing") or {}),
         raw=data,
     )
 
@@ -204,12 +217,21 @@ class Embedder(Protocol):
         """Embed one question for searching the index: a (dim,) float32 vector."""
 
 
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    usage: dict | None = None  # token counts, if the server reported them
+
+
 class Generator(Protocol):
     model_name: str
     hosted: bool  # messages leave this computer; see is_hosted
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         """Return the model's reply text for chat-style messages."""
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        """The same, with the token counts of this reply."""
 
 
 class Reranker(Protocol):
@@ -297,7 +319,21 @@ class OpenAIEmbedder(_OpenAICompat):
 
 
 class OpenAIGenerator(_OpenAICompat):
-    last_usage: dict | None = None  # token counts the server reported for the latest reply
+    def __init__(self, assignment: RoleAssignment, transport: Transport | None = None):
+        super().__init__(assignment, transport)
+        self._latest = threading.local()  # requests can overlap, and each must see its own counts
+
+    @property
+    def last_usage(self) -> dict | None:
+        """Token counts the server reported for the latest reply to this thread."""
+        return getattr(self._latest, "usage", None)
+
+    @last_usage.setter
+    def last_usage(self, usage: dict | None) -> None:
+        self._latest.usage = usage
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        return Reply(self.generate(messages, temperature), self.last_usage)
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         message = self._chat({"messages": messages, "temperature": temperature})
@@ -513,6 +549,9 @@ class FakeGenerator:
         reply = self._replies[min(self._index, len(self._replies) - 1)]
         self._index += 1
         return reply
+
+    def reply(self, messages: list[dict], temperature: float = 0.0) -> Reply:
+        return Reply(self.generate(messages, temperature))
 
 
 class FakeToolModel:

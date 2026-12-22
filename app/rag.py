@@ -10,6 +10,7 @@ from typing import Sequence
 from app.keywords import bm25, fuse
 from app.providers import Embedder, Reranker
 from app.store import Filters, SearchHit, Store
+from app.trace import Trace
 
 
 class RetrievalError(Exception):
@@ -33,7 +34,7 @@ class RetrievedChunk:
 
 
 def retrieve(question: str, store: Store, embedder: Embedder, k: int = 5, filters: Filters | None = None,
-             hybrid: bool = False) -> list[RetrievedChunk]:
+             hybrid: bool = False, trace: Trace | None = None) -> list[RetrievedChunk]:
     """The k chunks closest to the question, best first. Fewer if the index (or the filter) holds fewer.
 
     `hybrid` merges in a keyword search. The order then no longer follows `score`, which stays the cosine similarity.
@@ -50,9 +51,13 @@ def retrieve(question: str, store: Store, embedder: Embedder, k: int = 5, filter
         raise RetrievalError(f"the index was built with '{store.embedding_model}', not '{embedder.index_name}'")
     if not store.count():
         raise RetrievalError("the index is empty: run ingest first")
-    hits = store.search(embedder.embed_query(question), store.count() if hybrid else k, filters)
-    if hybrid:
-        hits = _merge_keywords(question, hits)[:k]
+    trace = trace or Trace()
+    with trace.step("embed"):
+        query = embedder.embed_query(question)
+    with trace.step("search"):
+        hits = store.search(query, store.count() if hybrid else k, filters)
+        if hybrid:
+            hits = _merge_keywords(question, hits)[:k]
     return [_with_source(rank, hit) for rank, hit in enumerate(hits, start=1)]
 
 
@@ -61,7 +66,8 @@ def depth(k: int, reranker: Reranker | None) -> int:
     return max(k, reranker.candidates) if reranker and k > 0 else k  # retrieve reports a k below 1
 
 
-def rerank(question: str, chunks: Sequence[RetrievedChunk], reranker: Reranker | None, k: int) -> list[RetrievedChunk]:
+def rerank(question: str, chunks: Sequence[RetrievedChunk], reranker: Reranker | None, k: int,
+           trace: Trace | None = None) -> list[RetrievedChunk]:
     """The best k of the retrieved chunks, in the reranker's order. Without a reranker, the first k as they are.
 
     Chunks past the reranker's limit are not scored and follow the others in their own order. `score` is unchanged.
@@ -69,9 +75,16 @@ def rerank(question: str, chunks: Sequence[RetrievedChunk], reranker: Reranker |
     if reranker is None:
         return list(chunks[:k])
     scored, rest = chunks[: reranker.candidates], chunks[reranker.candidates :]
-    scores = reranker.score(question.strip(), [chunk.text for chunk in scored])
+    with (trace or Trace()).step("rerank"):
+        scores = reranker.score(question.strip(), [chunk.text for chunk in scored])
     order = sorted(range(len(scored)), key=lambda i: -scores[i])  # a tie keeps the search order
     return [replace(chunk, rank=rank) for rank, chunk in enumerate([*(scored[i] for i in order), *rest][:k], start=1)]
+
+
+def describe_search(hybrid: bool, reranker: Reranker | None) -> str:
+    """How the chunks were found, for traces and saved results."""
+    kind = "hybrid" if hybrid else "vector"
+    return f"{kind}, top {reranker.candidates} reranked by {reranker.model_name}" if reranker else kind
 
 
 def _merge_keywords(question: str, hits: list[SearchHit]) -> list[SearchHit]:

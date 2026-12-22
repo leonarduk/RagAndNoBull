@@ -18,6 +18,11 @@ class SnapshotError(Exception):
     """The downloads are incomplete or do not match the committed manifest."""
 
 
+def file_hash(path: Path) -> str:
+    """Short checksum that does not depend on the platform's line endings."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
+
+
 def build_manifest(corpus_dir: str | Path, data_root: str | Path = "data") -> dict:
     """Describe the current downloads. Hashes the files themselves, so a changed file is not missed."""
     raw_dir = corpus_raw_dir(corpus_dir, data_root)

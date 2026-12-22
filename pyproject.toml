@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = { file = "LICENSE" }
 dependencies = [
     "numpy>=1.26",
+    "opentelemetry-sdk>=1.44,<2",  # traces, saved on this computer only
     "pyyaml>=6",
 ]
 

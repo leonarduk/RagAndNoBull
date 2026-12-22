@@ -75,7 +75,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             with self.server.one_at_a_time:
-                body = answer_json(self.server.ask(question))
+                answer = self.server.ask(question)
+                body = {**answer_json(answer), "trace_id": answer.trace_id or None}
         except (ConfigError, ProviderError, RetrievalError, StoreModelMismatch) as exc:
             print(f"error: {exc}", file=sys.stderr)
             self._send(503, {"error": "cannot answer now: the server's log has the reason"})
