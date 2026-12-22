@@ -24,7 +24,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Secret scanning and push protection on GitHub | Not started | Owner action in repo settings |
 | Decisions log | Complete | All decisions recorded, none open |
 | Source manifest `travel/sources.yaml` | Needs owner check | 15 sources, 3 licences verified, 12 unverified |
-| Golden set v0 `travel/golden.csv` | Needs owner check | 50 questions, 20 verified by the owner (15 answerable, 5 to refuse); Q7, Q14, Q20, Q21, Q26 and the 24 new ones (Q27 to Q50) are not verified; Q9 is unclear; none held out yet |
+| Golden set v0 `travel/golden.csv` | Complete | 50 questions, all verified by the owner: 38 for development (29 answerable, 9 to refuse) and 12 held out (9 answerable, 3 to refuse) |
 | Provider interface and offline test embedder | Complete | `app/providers.py`, 12 tests |
 | Fixed-size chunking | Complete | `app/chunking.py`, 8 tests |
 | Document conversion, manifest loader, downloader, snapshot manifest | Complete | Run on all 15 real pages, 21 December 2026 |
@@ -230,10 +230,10 @@ The travel corpus has 15 listed sources and 26 drafted questions; the owner has 
 | Stale-risk (must state the source date) | 2 | about 5 |
 | Ambiguous or adversarial | 2 | about 5 |
 
-- **Answerability:** 19 answerable, 5 not answerable (live-data questions, plus questions whose pages are silent), 1 unclear (Q9).
+- **Answerability:** 38 answerable and 12 to refuse. Q9 was unclear and now counts as one to refuse, because the sources do not settle it.
 - **Deliberate cases:** Q19 (Portugal cash declaration) is `answerable=no` because the Portugal page is silent; the right answer is “not covered”, never the Spain figure or general knowledge. Q22 (ETIAS) is answered by the GOV.UK EES guidance, not the Portugal page. Q13 and Q14 test conditional answers for mixed UK and EU families, and Q16 is not covered. Q10, Q24 and Q25 must be refused as live data.
 - **Known unknowns:** Q5’s limit is ambiguous on the Renfe page itself (“the sum of the three does not exceed 25 kg or 290 cm”). Q23’s answer (the 18 December 2026 EES update) holds only for the current snapshot.
-- **Passages:** `expected_snippet` holds the exact answering text for each answerable question (format in `app/golden.py`). Renfe states no reuse terms, so its passages are recorded as positions and hashes, not text. Positions depend on the page conversion, so rerun `golden` after changing `app/documents.py`. The held-out column is empty: fill it from new, unused questions as rule 4 describes, and do not tune on them.
+- **Passages:** `expected_snippet` holds the exact answering text for each answerable question (format in `app/golden.py`). Renfe states no reuse terms, so its passages are recorded as positions and hashes, not text. Positions depend on the page conversion, so rerun `golden` after changing `app/documents.py`. The held-out questions are Q27, Q29, Q31, Q32, Q34, Q36, Q37, Q41, Q42, Q43, Q46 and Q48, drawn as `DECISIONS.md` describes. Do not run them or tune on them, and do not try them in `ask` or `search`.
 - **Provenance warning:** the draft answers came from page summaries, not verbatim text, so each must be checked by hand against its page. A test (`tests/test_corpus_data.py`) checks that every cited source id exists.
 
 ## Open items, risks and commands
@@ -243,11 +243,11 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: verify the remaining golden answers (Q7, Q14, Q20, Q21 and Q26 need the closest look) and decide Q9. Check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
-6. Owner: check Q27 to Q50 (18 answerable, 6 to refuse). Then draw the held-out rows from them (rule 4). No run has used these questions, so do not run `--include-unverified`, or try them in `ask` or `search`, before the draw.
+6. Agent, when asked: run both baselines again on the 38 development questions, so the Week 2 experiments have a fair starting point.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**

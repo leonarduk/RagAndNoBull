@@ -71,7 +71,7 @@ MRR@10: 0.666.
 
 - **Setup:** 15 verified questions needing 23 passages; 442 chunks of up to 800 characters from 15 pages; `nomic-embed-text` through Ollama; snapshot `e02cfff641c9`, golden set `5d2c967ff9d2`.
 - **Small sample:** the intervals are wide, so treat this as a starting point for comparisons, not a measure of quality in general.
-- **Not a random sample:** the questions easiest to check were verified first. Four answerable questions are not verified yet and are left out.
+- **Not a random sample:** the questions easiest to check were verified first. Four answerable questions had not been verified at the time and were left out.
 - **Misses at 5:** Q2, Q12 and Q22. All three need more than one passage.
 
 To repeat it, set up `config.yaml` and Ollama, then run `python -m app fetch travel`, `python -m app ingest travel` and `python -m evals travel`. The live pages change, so a new download may not match the snapshot; the eval stops if it doesn't.
@@ -89,7 +89,7 @@ Whether the system refuses questions it should, and answers the ones it can. Thi
 - **Setup:** 20 verified questions; `qwen3.5:9b` with thinking off and `nomic-embed-text`, both through Ollama; 10 chunks per question, relevance cut-off 0.65; snapshot `e02cfff641c9`, golden set `e2a6e04386e8`.
 - **The miss:** Q16, whether a mixed UK and EU group can all use the EU passport lane. The sources do not say, but the model answered.
 - **Probably flattering:** the live-data word list and the cut-off were set with these questions in view, so expect worse on new ones. Held-out questions come later.
-- **Left out:** four answerable questions are not verified yet. In a debug run, one of them (Q20) was wrongly refused.
+- **Left out:** four answerable questions had not been verified at the time. In a debug run, one of them (Q20) was wrongly refused.
 - **Small sample:** only five questions should be refused, and three of those are caught by the live-data word check, not by the model.
 
 To repeat it, follow the steps above, then run `python -m evals travel refusal`.
