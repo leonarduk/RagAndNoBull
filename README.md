@@ -85,6 +85,23 @@ MRR@10: 0.650.
 - **Still small, and probably flattering:** only nine questions should be refused, and some settings were chosen with the first questions in view.
 - **Setup:** snapshot `e02cfff641c9`, golden set `749250788cb1`, prompt `c58b812fb127`; models, chunks per question and cut-off as in run 0.
 
+### Week 2 experiments
+
+One change at a time, compared question by question with the starting point above. An effect counts as clear only if an exact sign test gives p < 0.05, which takes at least six questions changing in the same direction. The main measure is every passage found at k=5, chosen before the run.
+
+| Experiment | Every passage found, k=5 | At k=10 | Refusal eval, right outcome | Effect | Kept? |
+| --- | --- | --- | --- | --- | --- |
+| Starting point | 24/29 | 28/29 | 35/38 | | |
+| 1. Embed each chunk with its page title and headings | 23/29 (better: Q30; worse: Q8, Q21; p=1.00) | 26/29 (worse: Q14, Q22; p=0.50) | 35/38 (better: Q16, Q20; worse: Q14, Q33; p=1.00) | No clear effect | No, off by default |
+
+**Experiment 1 (22 December 2026):**
+
+- **What it helped:** telling countries apart. The passport passage for Spain (Q1) moved from rank 5 to 2, and those for Portugal (Q17, Q26) from 3 and 5 to 2.
+- **What it cost:** variety. The top 10 came from 3.0 different pages on average, down from 3.5. When a question names a country, chunks from pages with that country in the title push out others it also needs, such as the EU pages on family travel in Q12 and Q14.
+- **Setup:** as the starting point, plus `add_headings: true`. An index rebuilt without it scored the same as the starting point on every question.
+
+To repeat it, set `add_headings: true` and a new store path in `config.yaml`, then run `ingest` and both evals. `python -m evals.compare <before.json> <after.json>` compares two saved runs.
+
 ### Run 0: retrieval baseline (21 December 2026)
 
 How often search returns the passages needed to answer a question. A passage counts as found only if the top `k` chunks cover all of it.
