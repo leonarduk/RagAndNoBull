@@ -10,6 +10,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -285,6 +286,14 @@ def _tool_call(call: dict) -> ToolCall:
         except ValueError:
             arguments = None
     return ToolCall(str(call.get("id") or ""), str(call["function"]["name"]), arguments if isinstance(arguments, dict) else None)
+
+
+def require_local(assignment: RoleAssignment) -> None:
+    """Refuse a model that runs somewhere else, for work that involves personal details."""
+    host = urllib.parse.urlsplit(assignment.profile.base_url).hostname
+    if host not in ("localhost", "127.0.0.1", "::1") or assignment.model.endswith("cloud"):  # Ollama passes these on
+        raise ConfigError(f"{assignment.describe()}: this needs a model that runs on this computer, "
+                          "because it handles personal details")
 
 
 def check_role(assignment: RoleAssignment, probe: bool = False, transport: Transport | None = None) -> str:
