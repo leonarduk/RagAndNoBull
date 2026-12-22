@@ -143,6 +143,17 @@ def test_document_and_query_prefixes_are_sent_and_recorded_with_the_index():
     assert embedder.model_name == "m" and embedder.index_name != "m" and "doc: " in embedder.index_name
 
 
+def test_add_headings_is_recorded_with_the_index_and_must_be_true_or_false():
+    def embed_role(**extra):
+        return parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x"}},
+                             "roles": {"embed": {"provider": "p", "model": "m", **extra}}}).role("embed")
+
+    plain, headed = OpenAIEmbedder(embed_role()), OpenAIEmbedder(embed_role(add_headings=True))
+    assert not plain.add_headings and headed.add_headings and plain.index_name != headed.index_name
+    with pytest.raises(ConfigError, match="add_headings"):
+        embed_role(add_headings="yes please")
+
+
 def _generate(reply, **role):
     config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x"}},
                            "roles": {"generate": {"provider": "p", "model": "m", **role}}})
