@@ -172,6 +172,20 @@ class Generator(Protocol):
         """Return the model's reply text for chat-style messages."""
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict | None  # None when the model did not write valid JSON
+
+
+class ToolModel(Protocol):
+    model_name: str
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        """Return the tools the model wants to use next, or an empty list when it is done."""
+
+
 # ---------------------------------------------------------------- OpenAI-compatible client
 
 
@@ -234,7 +248,21 @@ class OpenAIGenerator(_OpenAICompat):
     last_usage: dict | None = None  # token counts the server reported for the latest reply
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
-        payload = {"model": self.model_name, "messages": messages, "temperature": temperature}
+        message = self._chat({"messages": messages, "temperature": temperature})
+        if "content" not in message:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape")
+        return message["content"]
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        """The tools the model wants to use next, or none. Its own words are dropped: only its choices are used."""
+        message = self._chat({"messages": messages, "tools": tools, "temperature": temperature})
+        try:
+            return [_tool_call(call) for call in message.get("tool_calls") or []]
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+    def _chat(self, payload: dict) -> dict:
+        payload = {"model": self.model_name, **payload}
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         self.last_usage = None  # a failed call must not leave the previous reply's counts behind
@@ -244,9 +272,19 @@ class OpenAIGenerator(_OpenAICompat):
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
                                     "use a larger context window, fewer chunks or, for a thinking model, reasoning_effort: none")
-            return reply["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as exc:
+            return dict(reply["choices"][0]["message"])
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc
+
+
+def _tool_call(call: dict) -> ToolCall:
+    arguments = call["function"]["arguments"]
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except ValueError:
+            arguments = None
+    return ToolCall(str(call.get("id") or ""), str(call["function"]["name"]), arguments if isinstance(arguments, dict) else None)
 
 
 def check_role(assignment: RoleAssignment, probe: bool = False, transport: Transport | None = None) -> str:
@@ -321,3 +359,19 @@ class FakeGenerator:
         reply = self._replies[min(self._index, len(self._replies) - 1)]
         self._index += 1
         return reply
+
+
+class FakeToolModel:
+    """Makes scripted tool calls, given as (name, arguments) pairs per turn, and records what it was shown."""
+
+    def __init__(self, *turns: Sequence[tuple[str, dict | None]] | Exception, model_name: str = "fake-model"):
+        self.model_name = model_name
+        self.calls: list[list[dict]] = []
+        self._turns = list(turns)
+
+    def choose_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0) -> list[ToolCall]:
+        self.calls.append([dict(message) for message in messages])
+        turn = self._turns.pop(0) if self._turns else []
+        if isinstance(turn, Exception):
+            raise turn
+        return [ToolCall(f"call-{len(self.calls)}-{i}", name, arguments) for i, (name, arguments) in enumerate(turn)]
