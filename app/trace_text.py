@@ -85,7 +85,8 @@ def _step(trace: dict, step: dict) -> str:
     if name == "relevance":
         if status == NOT_COVERED and not asked:
             return "is the best chunk close enough? no: refused here"
-        if any(other["name"] == "rerank" for other in trace["steps"]):  # the chunks that were scored may be gone from the list
+        reranked = any(other["name"] == "rerank" for other in trace["steps"])
+        if reranked or not trace["chunks"]:  # the chunk that was scored may not be in the list
             return f"is the best chunk close enough? yes, at least {trace['min_score']}"
         best, needed = _apart(_best(trace), trace["min_score"])
         return f"is the best chunk close enough? yes, {best} with {needed} needed"

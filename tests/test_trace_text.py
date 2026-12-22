@@ -97,6 +97,11 @@ def test_after_reranking_the_best_score_is_not_guessed(store, show):
     assert "yes, at least 0.65" in out and "yes, 0.50" not in out
 
 
+def test_a_trace_without_its_chunks_can_still_be_shown(store, show):
+    code, out, _ = show(save(store, NOT_COVERED, scores=()))
+    assert code == 0 and "yes, at least 0.65" in out
+
+
 def test_a_failure_outside_the_steps_is_explained(store, show):
     with pytest.raises(OSError), Tracing(store).question() as trace:
         raise OSError("MARKER")
@@ -135,7 +140,9 @@ def test_an_unknown_id_is_an_error(store, show, unknown):
 def test_no_traces_yet_is_explained_and_no_file_is_made(store, show, tmp_path):
     code, out, _ = show()
     assert code == 0 and "No traces for demo yet" in out and not (tmp_path / "data").exists()
-    assert show("abc")[0] == 1 and not (tmp_path / "data").exists()
+    code, out, err = show("abc")
+    assert (code, out) == (1, "") and "there are no traces for demo yet" in err and "deleted" not in err
+    assert not (tmp_path / "data").exists()
     save(store, ANSWERED)
     with sqlite3.connect(store.path) as db:
         db.execute("DELETE FROM traces")

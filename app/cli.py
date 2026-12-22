@@ -336,6 +336,8 @@ def _traces(corpus: Path, args) -> int:
         if len(found) > 1:
             raise TraceError(f"{len(found)} traces begin with '{args.id}': give more of the id")
         trace = store.read(found[0]) if found else None
+        if trace is None and not store.recent(1)[1]:
+            raise TraceError(f"there are no traces for {corpus.name} yet, in {store.path}")
         if trace is None:
             raise TraceError(f"no trace begins with '{args.id}'. It may have been deleted: traces are only kept for a set number of days")
         print(trace_text(trace))
