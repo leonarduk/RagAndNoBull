@@ -343,7 +343,7 @@ class OllamaGenerator(OpenAIGenerator):
 
     def _chat(self, payload: dict) -> dict:
         body = {"model": self.model_name, "stream": False, "options": {"temperature": payload["temperature"]},
-                "messages": _ollama_messages(payload["messages"]),
+                "messages": self._translated(payload["messages"]),
                 "truncate": False,  # an error when the prompt is too long
                 "shift": False}  # stop when the reply fills the window, instead of dropping the start to make room
         if "tools" in payload:
@@ -363,6 +363,13 @@ class OllamaGenerator(OpenAIGenerator):
         if read is not None and wrote is not None:
             self.last_usage = {"prompt_tokens": read, "completion_tokens": wrote, "total_tokens": read + wrote}
         return self._message({"choices": [{"message": reply.get("message"), "finish_reason": reply.get("done_reason")}]})
+
+    def _translated(self, messages: list[dict]) -> list[dict]:
+        try:
+            return _ollama_messages(messages)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError(f"cannot send the earlier tool calls to {self.model_name}: a result has no matching call, or a "
+                                "call's arguments are not JSON") from exc
 
 
 def _ollama_messages(messages: list[dict]) -> list[dict]:

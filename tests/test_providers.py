@@ -290,6 +290,24 @@ def test_earlier_tool_calls_are_sent_in_the_form_ollama_expects():
     assert call["function"]["arguments"] == '{"place": "Faro"}'  # the caller's messages are not changed
 
 
+@pytest.mark.parametrize("messages", [
+    [{"role": "tool", "tool_call_id": "a", "content": "{}"}],
+    [{"role": "assistant", "tool_calls": [{"id": "a", "function": {"name": "look", "arguments": "not json"}}]}],
+])
+def test_a_broken_tool_history_is_a_clear_error(messages):
+    with pytest.raises(ProviderError, match="cannot send the earlier tool calls"):
+        _ollama({}).choose_tools(messages, [])
+
+
+@pytest.mark.parametrize("address", ["http://p:1", "http://p:1/v1", "http://p:1/v1/"])
+def test_ollama_is_found_with_or_without_v1_in_its_address(address):
+    config = parse_config({"providers": {"p": {"base_url": address, "api_key_fallback": "x", "api": "ollama"}},
+                           "roles": {"generate": {"provider": "p", "model": "m"}}})
+    seen = []
+    build_generator(config, transport=lambda url, *rest: seen.append(url) or {"message": {"content": "ok"}}).generate([])
+    assert seen == ["http://p:1/api/chat"]
+
+
 def test_ollama_without_the_setting_is_an_error_that_says_what_to_add():
     reply = {"system_fingerprint": "fp_ollama", "choices": [{"message": {"content": "ok"}}]}
     with pytest.raises(ProviderError, match="add 'api: ollama' to the provider 'p'"):
