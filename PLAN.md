@@ -41,7 +41,7 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Both baselines on the 38 development questions (Week 2) | Complete | `README.md`: every passage found for 24/29 at k=5 and 28/29 at k=10; refused 7/9 that it should, wrongly refused 1/29. Week 2 experiments are compared with these |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
-| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100 |
+| Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default |
 | pgvector store, swap test (Week 2) | Not started |  |
 | CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
 
@@ -72,7 +72,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Fifteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
+Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
 
 **Built**
 
@@ -86,6 +86,7 @@ Fifteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
 | `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
+| `app/keywords.py` | BM25 keyword scores and reciprocal rank fusion, used by `retrieve` when `search: hybrid` is on |
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
@@ -96,7 +97,7 @@ Fifteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 186 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 192 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (50 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
@@ -182,7 +183,7 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - Swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design. Cut this second.
 - Cut order if time runs short: pgvector, then the swap test, then the reranker. Protect the verified golden set, the baseline and the intervals first.
 - Hybrid keyword retrieval and a reranker may need a dependency or a hand-rolled BM25. Ask before adding one (hard rule 5); record the choice in `DECISIONS.md`.
-- Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country. **(1) is done:** no clear effect. It ranks the right country higher, but crowds out other pages a question also needs. Worth another look together with (3) or (4), as an experiment of its own. **(2) is done:** 400/50, 1200/150 and 800/200 were no better than 800/100 at equal text.
+- Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country. **(1) is done:** no clear effect. It ranks the right country higher, but crowds out other pages a question also needs. Worth another look together with (3) or (4), as an experiment of its own. **(2) is done:** 400/50, 1200/150 and 800/200 were no better than 800/100 at equal text. **(3) is done:** no clear effect. Everyday question words such as "my" and "holder" are rare in these formal pages, so BM25 overrates them; leaving out common question words would be a separate experiment.
 - Learning session: attention in LLMs (about 1-1.5 hours, estimate, on top of the 7), before experiment (5). Cover tokens and embeddings; queries, keys and values; softmax weights, with a small worked example by hand; multiple heads; causal masking; and why cost and memory grow with context length. Then tie it to this project: how the answer model reads the numbered passages, and how that differs from comparing two embeddings by cosine similarity. Write it up as a wiki page. Done when the owner can explain it without notes.
 - Optional check with that session: put the needed passage first, in the middle and last among the 10, and see whether the answer changes. Development questions only, reported as in rule 2. Cut this before any experiment.
 - Outcome: a results table with the experiments completed (aim for five), saying which had a clear effect and which did not.
@@ -260,7 +261,7 @@ Seven items are open; the first four need the owner, and the rest the agent can 
 3. Agent, Week 2: test k for the answer step. `ask` starts at 10 because run 0 found more passages than at 5, but the difference is two questions (rule 2).
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
 5. Agent, Week 2: check in the answer evals that conflicts follow the official source, and that Q17 is right.
-6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3), hybrid keyword plus vector retrieval, comes next; ask the owner before adding a dependency for it.
+6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (4), a reranker, comes next; ask the owner before adding a dependency or model for it.
 7. Agent, Week 2: pgvector store and the second-corpus swap test.
 
 **Risks**
