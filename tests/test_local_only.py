@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from app.answer import ANSWERED, BLOCKED, Answer, answer_question
+from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED, Answer, answer_question
 from app.cli import main as app_main
 from app.ingest import ingest_corpus
 from app.providers import (
@@ -136,13 +136,15 @@ def test_a_refused_local_only_question_is_left_out_too(corpus, tmp_path):
     assert saved["not_answered"] == saved["correct"]["total"] == 1  # only question 2 counts as wrongly refused
 
 
+@pytest.mark.parametrize("status", [BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED])
 @pytest.mark.parametrize("expected", [ANSWER, REFUSE])
-def test_a_blocked_question_is_never_sent_to_the_judge(expected):
+def test_a_question_without_an_answer_is_never_sent_to_the_judge(expected, status):
     chunk = RetrievedChunk(1, 0.9, "trains", 0, SECRET, 0, 9, "T", "u", "L", "2030-01-01", "x")
-    asked = RefusalResult("1", "?", True, expected, Answer(BLOCKED, "", "", chunks=[chunk]), 1.0, None)
+    asked = RefusalResult("1", "?", True, expected, Answer(status, "", "", chunks=[chunk]), 1.0, None)
     network = Network(judge_reply)
     result = judge_answer(asked, SECRET, set(), lambda: OpenAIGenerator(role(HOSTED), network), {"visa"}, {"trains"})
-    assert network.sent == [] and result.verdict is None and result.claims is None and not result.withheld
+    assert network.sent == [] and result.verdict is None and result.claims is None
+    assert result.withheld == (["trains"] if expected == ANSWER and status != BLOCKED else [])
 
 
 def test_a_hosted_generator_never_gets_local_only_text(corpus, tmp_path, capsys):
