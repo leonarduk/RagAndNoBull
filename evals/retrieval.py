@@ -40,6 +40,14 @@ class QuestionResult:
         """Share of the needed passages found in the top k."""
         return sum(p.rank is not None and p.rank <= k for p in self.passages) / len(self.passages)
 
+    def characters(self, rank: int | None) -> int | None:
+        """How much text the top `rank` chunks hold."""
+        return None if rank is None else sum(len(chunk.text) for chunk in self.chunks[:rank])
+
+    def complete_within(self, budget: int) -> bool:
+        """Whether the chunks that fit in `budget` characters hold every needed passage."""
+        return all(p.rank is not None and self.characters(p.rank) <= budget for p in self.passages)
+
     @property
     def reciprocal_rank(self) -> float:
         """1 / the rank at which the first needed passage is complete, 0 if none is."""
@@ -72,8 +80,11 @@ def evaluate(
     ks: Sequence[int] = (1, 3, 5, 10),
     data_root: str | Path = "data",
     include_unverified: bool = False,
+    budgets: Sequence[int] = (),
 ) -> tuple[dict, list[QuestionResult]]:
     """Run every eligible golden question. Returns the summary and the result for each question.
+
+    `budgets` also scores the chunks that fit in a number of characters, which is fair to different chunk sizes.
 
     Held-out questions are never run here.
     """
@@ -96,13 +107,20 @@ def evaluate(
         "chunks_in_index": store.count(),
         "publishable": all(result.verified for result in results),
         "unverified_skipped": skipped,
-        **summarise(results, ks),
+        **summarise(results, ks, budgets),
     }
     return summary, results
 
 
-def summarise(results: Sequence[QuestionResult], ks: Sequence[int]) -> dict:
+def summarise(results: Sequence[QuestionResult], ks: Sequence[int], budgets: Sequence[int] = ()) -> dict:
     total = len(results)
+    searched = min(result.characters(len(result.chunks)) for result in results)
+    if budgets and max(budgets) > searched:
+        raise EvalError(f"only {searched} characters were searched for some questions: raise -k to fill {max(budgets)}")
+    within = []
+    for budget in sorted(set(budgets)):
+        complete = sum(result.complete_within(budget) for result in results)
+        within.append({"characters": budget, "complete": complete, "complete_interval": list(wilson(complete, total))})
     at_k = []
     for k in ks:
         complete = sum(result.recall(k) == 1 for result in results)
@@ -121,6 +139,8 @@ def summarise(results: Sequence[QuestionResult], ks: Sequence[int]) -> dict:
         "mrr": sum(result.reciprocal_rank for result in results) / total,
         "mrr_depth": ks[-1],
         "at_k": at_k,
+        "characters_searched": searched,
+        "within_characters": within,
     }
 
 

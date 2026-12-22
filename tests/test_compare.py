@@ -26,6 +26,17 @@ def test_a_question_counts_only_when_every_passage_is_in_the_top_k():
     assert compare(before, after, 10)["better"] == []
 
 
+def test_a_character_budget_replaces_the_rank():
+    def sized(*characters):
+        results = [{"id": str(i), "passages": [{"rank": 1, "characters": c}]} for i, c in enumerate(characters)]
+        return run({}, results=results, characters_searched=5000)
+
+    result = compare(sized(3900, 4100, None), sized(4000, 3000, 4500), characters=4000)
+    assert (result["before"], result["after"], result["better"], result["worse"]) == (1, 2, ["1"], [])
+    with pytest.raises(EvalError, match="did not search"):
+        compare(sized(1), sized(1), characters=6000)
+
+
 def test_refusal_runs_compare_the_outcome():
     def refusal(*correct):
         return run({}, suite="refusal", results=[{"id": str(i), "correct": c} for i, c in enumerate(correct)])

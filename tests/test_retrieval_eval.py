@@ -46,6 +46,16 @@ def test_recall_complete_questions_and_mrr():
     assert fifth["mean_characters"] == 17
 
 
+def test_a_character_budget_counts_only_the_chunks_that_fit():
+    chunks = [chunk(1, "a", 0, 17), chunk(2, "b", 0, 23)]  # 17 characters, then 40 in total
+    result = QuestionResult("1", "?", True, [PassageResult(1, 1), PassageResult(2, 1)], chunks)
+    assert not result.complete_within(39) and result.complete_within(40)
+    summary = summarise([result], [2], [40, 17])
+    assert [(row["characters"], row["complete"]) for row in summary["within_characters"]] == [(17, 0), (40, 1)]
+    with pytest.raises(EvalError, match="raise -k"):  # a question is not a miss because the search stopped early
+        summarise([result], [2], [41])
+
+
 def test_shared_names_can_still_be_imported_from_the_retrieval_eval():
     assert EvalError is common.EvalError and wilson is common.wilson
 
@@ -95,10 +105,11 @@ def run(tmp_path):
 
 
 def test_only_verified_development_questions_are_scored(run, capsys):
-    code, (saved,) = run("-k", "2", "1")
+    code, (saved,) = run("-k", "2", "1", "--characters", "60")
     assert code == 0 and [r["id"] for r in saved["results"]] == ["1"]
     assert saved["unverified_skipped"] == 1 and [row["k"] for row in saved["at_k"]] == [1, 2]
     assert saved["embedding_model"] == "hash-embedder-256" and len(saved["snapshot"]) == 12
+    assert saved["within_characters"][0]["characters"] == 60 and "characters" in saved["results"][0]["passages"][0]
     assert saved["publishable"] is False  # the hash embedder is only a dry run
     assert "suitcases" not in json.dumps(saved) and "DEBUG RUN" in capsys.readouterr().out
 
