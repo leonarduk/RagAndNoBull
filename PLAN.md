@@ -92,17 +92,21 @@ Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
 | `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
+| `app/agent_run.py`, `app/agent.py`, `app/form.py`, `app/report.py` | `python -m app agent <corpus> <request>`: confirms a trip, lets the model choose lookups, adds missed ones and builds the report |
+| `app/approval.py` | The gate: shows an action, asks, and does only that after a yes |
+| `app/agent_settings.py`, `travel/agent.yaml` | The agent's form and checklist for each corpus |
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
 | `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
 | `app/weather.py` | Looks up the forecast for one place and day |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
-| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask`, `serve` and `mcp`, each followed by `<corpus>` (then the question for `search` and `ask`) |
+| `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask`, `serve`, `mcp` and `agent`, each followed by `<corpus>` (then the question for `search` and `ask`, or the request for `agent`) |
 | `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
+| `evals/agent.py`, `travel/agent_trips.yaml` | `python -m evals.agent <corpus>`: how well the model reads invented trips and chooses lookups |
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
-| `tests/` | 300 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
+| `tests/` | 397 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
 | `travel/` | `sources.yaml` (15 sources), `snapshot.json` and `golden.csv` (50 questions) |
 | `pyproject.toml`, `config.example.yaml` | Packaging and extras (`certs`, `mcp`, `pdf`, `test`); example profiles, roles, chunking and per-corpus store path |
 | `.github/workflows/tests.yml` | Runs the offline tests on Linux and Windows for every pull request and push to `main` |
@@ -218,6 +222,8 @@ Scale this to the change. A small fix or a documentation change needs none of it
 ### Beyond Week 3
 
 Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging. Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+
+**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). Next is the Azure and Bedrock port, which needs accounts, keys and a spending limit from the owner.
 
 **Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
 

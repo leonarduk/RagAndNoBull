@@ -59,6 +59,14 @@ Each live result shows its source and the time of the lookup. It cannot give tic
 
 Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia) (Origen de los datos: Renfe Operadora), CC BY 4.0. [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
 
+## Trip check: an agent that asks first
+
+```
+python -m app agent travel "Madrid to Seville tomorrow after 3pm, one UK passport, one large suitcase"
+```
+
+It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
+
 ## Decisions
 
 Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIONS.md).
