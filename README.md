@@ -117,10 +117,10 @@ MRR@10: 0.650.
 | Every claim supported by the sources | 20/30 | 49-81% |
 | Every claim supported by what it cites | 19/30 | 46-78% |
 
-- **Not correct:** 8 were partly right, none was marked wrong, and Q20 was refused. Partly right and refused both count as not correct.
-- **Why 30 and not 28:** the last two rows include Q9 and Q16, which were answered but should have been refused.
+- **The 29 questions with an answer:** 20 correct, 8 partly right, none wrong, and 1 refused (Q20). Only the 20 count as correct.
+- **Why the totals differ:** Q20 was refused, so 28 of the 29 had an answer to grade. The last two rows also include Q9 and Q16, which were answered but should have been refused, making 30.
 - **Claims:** 17 of 100 were not supported. One unsupported claim fails the whole answer.
-- **The judge misses real mistakes.** Claude, the AI assistant that helped build this, read all 30 replies against their sources and disagreed in places. That is one model reviewing another, not a hand check. By its reading 16 to 19 answers are right, not 20, and at least three are wrong, not none.
+- **The judge misses real mistakes.** Claude, the AI assistant that helped build this, read all 30 replies against their sources and disagreed in places. That is one model reviewing another, not a hand check. By its reading 16 to 19 answers are right, not 20, and four contradict a source, though the judge marked none wrong.
   - **Q17** was marked correct, but says a passport issued over 10 years ago "could still be valid". Its source says otherwise.
   - **Q12, Q23 and Q47** were marked partly right, but each contradicts a source.
   - **Q26, Q30 and Q50** were marked correct with something missing from the expected answer, while others were marked down for that.
