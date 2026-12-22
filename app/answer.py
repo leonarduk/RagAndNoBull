@@ -105,7 +105,7 @@ def answer_question(
     if live_data and live_data.matches(question):
         return Answer(LIVE_DATA, live_data.message, "")
     chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid)
-    if min_score is not None and (not chunks or max(chunk.score for chunk in chunks) < min_score):
+    if min_score is not None and (not chunks or max(chunk.score for chunk in chunks[:k]) < min_score):
         return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
     chunks = rerank(question, chunks, reranker, k)
     kept_here = sorted({chunk.source_id for chunk in chunks} - set(shareable))
