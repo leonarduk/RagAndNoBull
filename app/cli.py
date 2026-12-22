@@ -1,13 +1,15 @@
 """Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
-ask <corpus> <question>."""
+ask <corpus> <question> | serve <corpus>."""
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
 from textwrap import shorten
+from typing import Callable
 
-from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, answer_question
+from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, Answer, answer_question
+from app.api import AskServer
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
@@ -50,11 +52,15 @@ def _parser() -> argparse.ArgumentParser:
     ask = sub.add_parser("ask", help="answer a question from the indexed sources, with citations")
     ask.add_argument("corpus")
     ask.add_argument("question")
-    ask.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
-    ask.add_argument("--config", default="config.yaml")
-    ask.add_argument("--data-root", default="data")
-    ask.add_argument("--embedder", choices=["configured", "hash"], default="configured",
-                     help="must match the embedder the index was built with")
+    serve = sub.add_parser("serve", help="answer questions over HTTP, on this computer only: POST /ask")
+    serve.add_argument("corpus")
+    serve.add_argument("--port", type=int, default=8000)
+    for command in (ask, serve):
+        command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
+        command.add_argument("--config", default="config.yaml")
+        command.add_argument("--data-root", default="data")
+        command.add_argument("--embedder", choices=["configured", "hash"], default="configured",
+                             help="must match the embedder the index was built with")
     return parser
 
 
@@ -74,6 +80,8 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _search(corpus, args)
         if args.command == "ask":
             return _ask(corpus, args, generator)
+        if args.command == "serve":
+            return _serve(corpus, args, generator)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -120,19 +128,50 @@ def open_index(store_path: Path, embedder: Embedder) -> SQLiteStore:
     return SQLiteStore(store_path, embedder.index_name)
 
 
-def _ask(corpus: Path, args, generator: Generator | None) -> int:
+def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str], Answer]:
+    """Check the index and the models now, and return a function that answers one question.
+
+    It opens the index for each question, because SQLite connections cannot be shared between the server's threads.
+    """
     live_data = load_live_data(corpus)
     embedder, store_path, config = embedder_and_index(corpus, args)
     min_score = config.role("embed").min_score if config else None  # the hash embedder's scores are on another scale
-    store = open_index(store_path, embedder)
+    community = community_ids(corpus)
+    open_index(store_path, embedder).close()
+    if generator is None:
+        config = config or load_config(args.config)
+        print(check_role(config.role("generate"), probe=True))
+        generator = build_generator(config)
+
+    def ask(question: str) -> Answer:
+        store = open_index(store_path, embedder)
+        try:
+            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community)
+        finally:
+            store.close()
+
+    return ask
+
+
+def _serve(corpus: Path, args, generator: Generator | None) -> int:
+    ask = build_ask(corpus, args, generator)
     try:
-        if generator is None:
-            config = config or load_config(args.config)
-            print(check_role(config.role("generate"), probe=True))
-            generator = build_generator(config)
-        answer = answer_question(args.question, store, embedder, generator, args.k, live_data, min_score, community_ids(corpus))
-    finally:
-        store.close()
+        server = AskServer(ask, args.port)
+    except (OSError, OverflowError) as exc:
+        print(f"error: cannot use port {args.port}: {exc}", file=sys.stderr)
+        return 1
+    with server:
+        print(f"answering questions about {corpus.name} at http://{server.server_address[0]}:{server.server_port}/ask "
+              "(Ctrl+C to stop)", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("stopped")
+    return 0
+
+
+def _ask(corpus: Path, args, generator: Generator | None) -> int:
+    answer = build_ask(corpus, args, generator)(args.question)
     print()
     if answer.status == LIVE_DATA:
         print(f"Not answered: {answer.text}")
@@ -144,10 +183,8 @@ def _ask(corpus: Path, args, generator: Generator | None) -> int:
         print(f"No supported answer: {answer.problem}.", file=sys.stderr)
         return 1
     print(answer.text)
-    if answer.mixes_community:
-        numbers = [f"[{citation.number}]" for citation in answer.citations if citation.community]
-        print(f"\nNote: {''.join(numbers)} {'is' if len(numbers) == 1 else 'are'} {COMMUNITY_LABEL}. "
-              "Where that differs from the other sources, follow the others.")
+    if answer.community_note:
+        print(f"\nNote: {answer.community_note}")
     print("\nSources:")
     for citation in answer.citations:
         chunk = citation.chunk

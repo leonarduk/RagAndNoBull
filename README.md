@@ -24,6 +24,28 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 3. Experiments: chunking, hybrid retrieval, reranking, top-k, refusal prompts. Each change measured and logged.
 4. CI quality gate on retrieval and faithfulness.
 
+## Ask over HTTP
+
+After `fetch` and `ingest` (see [Results](#results)), start the server:
+
+```
+python -m app serve travel
+```
+
+Then, from another terminal, in PowerShell:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/ask -Method Post -ContentType application/json -Body '{"question": "How long must my passport be valid to enter Portugal?"}'
+```
+
+or with curl in a Unix-style shell:
+
+```
+curl http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{"question": "How long must my passport be valid to enter Portugal?"}'
+```
+
+The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `rejected` (the model did not cite its sources properly). `answer` is only filled in for `answered`, `message` holds a warning or the reason there is no answer, and `sources` lists each citation with its link, licence and retrieval date. There is no login, so the server only listens on your own computer.
+
 ## Decisions
 
 Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIONS.md).
