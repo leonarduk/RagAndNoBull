@@ -75,7 +75,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `evals/`; answer evals and pgvector are still planned.
+Sixteen modules in `app/` are built, plus the retrieval, refusal and answer evals in `evals/`; pgvector is still planned.
 
 **Built**
 
@@ -104,6 +104,7 @@ Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
 | `app/cli.py`, `app/__main__.py` | `python -m app fetch`, `snapshot [--check]`, `golden`, `ingest`, `search`, `ask`, `serve`, `mcp` and `agent`, each followed by `<corpus>` (then the question for `search` and `ask`, or the request for `agent`) |
 | `evals/refusal.py` | `python -m evals <corpus> refusal`: refusal recall and precision, wrong refusals, latency and tokens, and which step refused each question |
+| `evals/answers.py` | `python -m evals <corpus> answers`: a second model judges whether each answer is right and whether its sources support it |
 | `evals/agent.py`, `travel/agent_trips.yaml` | `python -m evals.agent <corpus>`: how well the model reads invented trips and chooses lookups |
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
@@ -115,7 +116,6 @@ Sixteen modules in `app/` are built, plus the retrieval and refusal evals in `ev
 
 **Planned**
 
-- In `evals/`: answer metrics.
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
 - A `.github/` workflow running the eval subset and the quality gate (Week 3).
 
