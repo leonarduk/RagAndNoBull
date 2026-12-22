@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from typing import Collection, Sequence
 
 from app.live_data import LiveDataRules
-from app.providers import Embedder, Generator, is_hosted
-from app.rag import RetrievedChunk, retrieve
+from app.providers import Embedder, Generator, Reranker, is_hosted
+from app.rag import RetrievedChunk, depth, rerank, retrieve
 from app.store import Store
 
 ANSWERED = "answered"
@@ -92,19 +92,22 @@ def answer_question(
     community: Collection[str] = (),
     hybrid: bool = False,
     shareable: Collection[str] = (),
+    reranker: Reranker | None = None,
 ) -> Answer:
     """Answer from the k closest chunks, or refuse: live data first, then no relevant source, then the model's own reply.
 
     min_score is the lowest score the best chunk may have. It only makes sense for one embedding model.
+    It is checked before reranking, so a reranker does not change which questions it refuses.
 
     shareable holds the ids of sources whose text may go to a hosted model. If the search finds any other, a hosted model
     is not asked at all: an answer from what is left could miss the rule that matters, with no sign that it did.
     """
     if live_data and live_data.matches(question):
         return Answer(LIVE_DATA, live_data.message, "")
-    chunks = retrieve(question, store, embedder, k, hybrid=hybrid)
+    chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid)
     if min_score is not None and (not chunks or max(chunk.score for chunk in chunks) < min_score):
-        return Answer(NOT_COVERED, "", "", chunks=chunks)
+        return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
+    chunks = rerank(question, chunks, reranker, k)
     kept_here = sorted({chunk.source_id for chunk in chunks} - set(shareable))
     if kept_here and is_hosted(generator):
         return Answer(BLOCKED, "", "", chunks=chunks, problem=f"the search found text from {', '.join(kept_here)}, which may not be "

@@ -7,6 +7,9 @@ providers:
   deepseek:
     base_url: https://api.deepseek.com
     api_key_env: DEEPSEEK_API_KEY    # required; set it in your shell
+  # llama-server:                  # for reranking: llama-server -m <model>.gguf --rerank --pooling rank --port 8081 -ub 2048
+  #   base_url: http://127.0.0.1:8081/v1
+  #   api_key_fallback: none
 roles:                               # role -> provider profile and model; model names change often
   embed:
     provider: ollama
@@ -19,11 +22,13 @@ roles:                               # role -> provider profile and model; model
     provider: ollama
     model: qwen3.5:9b
     reasoning_effort: none   # this model can use up its context thinking and return nothing; remove for models that reject the setting
+  # rerank: { provider: llama-server, model: bge-reranker-v2-m3 }   # only used when search: rerank is set; must be local
   judge:    { provider: deepseek, model: deepseek-flash }  # model names change often: check the provider docs
 chunking:
   size: 800
   overlap: 100
 search:
   hybrid: false   # true: merge a keyword search (BM25) into the vector search; uses the same index
+  rerank: 0       # 20: a rerank model puts the best 20 results in a new order; needs the rerank role. 0 is off
 store:
   path: data/{corpus}/index.sqlite   # one index per corpus

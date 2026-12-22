@@ -81,14 +81,14 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 
 | Path | Responsibility |
 | --- | --- |
-| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
+| `app/providers.py` | Config loading, profiles and role assignment, OpenAI-compatible embed and chat clients, a client for a local rerank server, start-up check, `HashEmbedder` and `FakeGenerator` test doubles |
 | `app/chunking.py` | `chunk_text(text, size=800, overlap=100)`: windows snapped to whitespace, with offsets |
 | `app/documents.py` | HTML to text (headings as `#`, list items as ` -  `, table cells joined by `\|`), PDF via optional pypdf, plain text |
 | `app/sources.py` | Loads and validates `<corpus>/sources.yaml`; `corpus_raw_dir` gives `data/<corpus>/raw` |
 | `app/fetch.py` | Downloads each source, writes the file and a `.meta.json` with the retrieval date and checksum; skips files already present; `--refresh` or a changed URL archives the old copy under `raw/history/` |
 | `app/snapshot.py` | Writes and checks `<corpus>/snapshot.json`, the committed checksums that name a snapshot |
 | `app/golden.py` | Parses the `expected_snippet` passages, checks them against the downloads and writes a review sheet |
-| `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details |
+| `app/rag.py` | `retrieve(question, store, embedder, k)`: ranked chunks with scores, page offsets and citation details; `rerank` puts them in a rerank model's order when `search: rerank` is set |
 | `app/keywords.py` | BM25 keyword scores and reciprocal rank fusion, used by `retrieve` when `search: hybrid` is on |
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
