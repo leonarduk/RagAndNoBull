@@ -7,6 +7,7 @@ from app.providers import (
     OpenAIEmbedder,
     OpenAIGenerator,
     ProviderError,
+    ToolCall,
     build_generator,
     check_role,
     load_config,
@@ -202,3 +203,33 @@ def test_the_generator_keeps_the_reported_token_counts():
     with pytest.raises(ProviderError):
         generator.generate([{"role": "user", "content": "hi"}])
     assert generator.last_usage is None
+
+
+def _chooser(message, seen=None):
+    def transport(url, headers, payload):
+        if seen is not None:
+            seen.append(payload)
+        return {"choices": [{"message": message}], "usage": {"total_tokens": 5}}
+    return OpenAIGenerator(parse_config(CONFIG).role("generate"), transport)
+
+
+def test_choose_tools_sends_the_tools_and_reads_the_calls():
+    seen, tools = [], [{"type": "function", "function": {"name": "look"}}]
+    model = _chooser({"content": "My own words", "tool_calls": [
+        {"id": "a", "function": {"name": "look", "arguments": '{"place": "Alba"}'}},
+        {"function": {"name": "look", "arguments": "{broken"}},
+        {"id": "c", "function": {"name": "look", "arguments": "[1]"}}]}, seen)
+    assert model.choose_tools([{"role": "user", "content": "x"}], tools) == [
+        ToolCall("a", "look", {"place": "Alba"}), ToolCall("", "look", None), ToolCall("c", "look", None)]
+    assert seen[0]["tools"] == tools and seen[0]["model"] == "gen-model" and model.last_usage == {"total_tokens": 5}
+
+
+@pytest.mark.parametrize("message", [{"content": "Done."}, {"content": None, "tool_calls": None}])
+def test_choose_tools_returns_nothing_when_the_model_is_done(message):
+    assert _chooser(message).choose_tools([], []) == []
+
+
+@pytest.mark.parametrize("calls", [[{}], ["look"], [{"function": {"name": "look"}}]])
+def test_choose_tools_rejects_a_malformed_call(calls):
+    with pytest.raises(ProviderError, match="unexpected reply"):
+        _chooser({"tool_calls": calls}).choose_tools([], [])
