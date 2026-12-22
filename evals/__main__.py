@@ -49,6 +49,7 @@ def _run(args, generator: Generator | None) -> int:
     embedder, store_path, config = embedder_and_index(corpus, args)
     providers = {"provider": config.role("embed").profile.name if config else "hash (dry run)"}
     real_models = config is not None
+    hybrid = bool(config and config.hybrid)
     store = open_index(store_path, embedder)
     try:
         if args.suite == "refusal":
@@ -61,10 +62,10 @@ def _run(args, generator: Generator | None) -> int:
                 real_models = False
             min_score = config.role("embed").min_score if config else None
             summary, results = refusal.evaluate(corpus, store, embedder, generator, (args.k or [10])[0], min_score,
-                                                args.data_root, args.include_unverified)
+                                                args.data_root, args.include_unverified, hybrid)
         else:
             summary, results = retrieval.evaluate(corpus, store, embedder, args.k or [1, 3, 5, 10], args.data_root,
-                                                  args.include_unverified, args.characters)
+                                                  args.include_unverified, args.characters, hybrid)
     finally:
         store.close()
     now = dt.datetime.now(dt.timezone.utc)
@@ -72,7 +73,7 @@ def _run(args, generator: Generator | None) -> int:
     summary["publishable"] = summary["publishable"] and real_models
     show, details = (_print_refusal, _refusal_details) if args.suite == "refusal" else (_print_retrieval, _retrieval_details)
     print(f"snapshot {summary['snapshot']}, golden set {summary['golden_sha256']}, provider {summary['provider']}, "
-          f"model {summary['embedding_model']}")
+          f"model {summary['embedding_model']}, {summary['search']} search")
     if not summary["publishable"]:
         print("DEBUG RUN: unverified questions or a stand-in model. Do not publish these numbers.")
     show(summary, results)

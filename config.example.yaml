@@ -23,5 +23,7 @@ roles:                               # role -> provider profile and model; model
 chunking:
   size: 800
   overlap: 100
+search:
+  hybrid: false   # true: merge a keyword search (BM25) into the vector search; uses the same index
 store:
   path: data/{corpus}/index.sqlite   # one index per corpus

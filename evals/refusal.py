@@ -58,6 +58,7 @@ def evaluate(
     min_score: float | None = None,
     data_root: str | Path = "data",
     include_unverified: bool = False,
+    hybrid: bool = False,
 ) -> tuple[dict, list[RefusalResult]]:
     """Ask every eligible golden question. Rows marked "unclear" and held-out rows are left out."""
     corpus_dir = Path(corpus_dir)
@@ -68,7 +69,7 @@ def evaluate(
     results = []
     for row in rows:
         started = time.perf_counter()
-        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community)
+        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid)
         seconds = time.perf_counter() - started
         usage = getattr(generator, "last_usage", None) or {}
         results.append(RefusalResult(row["id"], row["question"], row["verified"] == "yes",
@@ -85,6 +86,7 @@ def evaluate(
         "generation_model": generator.model_name,
         "k": k,
         "min_score": min_score,
+        "search": "hybrid" if hybrid else "vector",
         "publishable": all(result.verified for result in results),
         "unverified_skipped": skipped,
         **summarise(results),

@@ -136,7 +136,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
     live_data = load_live_data(corpus)
     embedder, store_path, config = embedder_and_index(corpus, args)
     min_score = config.role("embed").min_score if config else None  # the hash embedder's scores are on another scale
-    community = community_ids(corpus)
+    community, hybrid = community_ids(corpus), bool(config and config.hybrid)
     open_index(store_path, embedder).close()
     if generator is None:
         config = config or load_config(args.config)
@@ -146,7 +146,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
     def ask(question: str) -> Answer:
         store = open_index(store_path, embedder)
         try:
-            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community)
+            return answer_question(question, store, embedder, generator, args.k, live_data, min_score, community, hybrid)
         finally:
             store.close()
 
@@ -196,10 +196,10 @@ def _ask(corpus: Path, args, generator: Generator | None) -> int:
 
 
 def _search(corpus: Path, args) -> int:
-    embedder, store_path, _ = embedder_and_index(corpus, args)
+    embedder, store_path, config = embedder_and_index(corpus, args)
     store = open_index(store_path, embedder)
     try:
-        results = retrieve(args.question, store, embedder, args.k)
+        results = retrieve(args.question, store, embedder, args.k, hybrid=bool(config and config.hybrid))
     finally:
         store.close()
     for result in results:

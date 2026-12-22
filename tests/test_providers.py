@@ -154,6 +154,12 @@ def test_add_headings_is_recorded_with_the_index_and_must_be_true_or_false():
         embed_role(add_headings="yes please")
 
 
+def test_hybrid_search_is_off_unless_set():
+    assert parse_config({}).hybrid is False and parse_config({"search": {"hybrid": True}}).hybrid is True
+    with pytest.raises(ConfigError, match="search: hybrid must be true or false"):
+        parse_config({"search": {"hybrid": "on"}})
+
+
 def _generate(reply, **role):
     config = parse_config({"providers": {"p": {"base_url": "http://p", "api_key_fallback": "x"}},
                            "roles": {"generate": {"provider": "p", "model": "m", **role}}})

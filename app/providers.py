@@ -75,6 +75,7 @@ class Config:
     chunk_size: int = 800
     chunk_overlap: int = 100
     store_path: str = "data/{corpus}/index.sqlite"
+    hybrid: bool = False  # merge a keyword search into the vector search
     raw: dict = field(default_factory=dict, compare=False)
 
     def role(self, name: str) -> RoleAssignment:
@@ -91,10 +92,10 @@ def _optional_number(role: str, key: str, value: object) -> float | None:
     return float(value)
 
 
-def _flag(role: str, key: str, value: object) -> bool:
+def _flag(where: str, key: str, value: object) -> bool:
     if value is None or isinstance(value, bool):
         return bool(value)
-    raise ConfigError(f"role '{role}': {key} must be true or false, not {value!r}")
+    raise ConfigError(f"{where}: {key} must be true or false, not {value!r}")
 
 
 def parse_config(data: dict) -> Config:
@@ -124,18 +125,20 @@ def parse_config(data: dict) -> Config:
             str(model),
             document_prefix=str(spec.get("document_prefix") or ""),
             query_prefix=str(spec.get("query_prefix") or ""),
-            add_headings=_flag(role, "add_headings", spec.get("add_headings")),
+            add_headings=_flag(f"role '{role}'", "add_headings", spec.get("add_headings")),
             min_score=_optional_number(role, "min_score", spec.get("min_score")),
             reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
     chunking = data.get("chunking") or {}
     store = data.get("store") or {}
+    search = data.get("search") or {}
     return Config(
         providers=providers,
         roles=roles,
         chunk_size=int(chunking.get("size", 800)),
         chunk_overlap=int(chunking.get("overlap", 100)),
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
+        hybrid=_flag("search", "hybrid", search.get("hybrid")),
         raw=data,
     )
 
