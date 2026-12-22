@@ -1,0 +1,25 @@
+# Live lookups for the travel corpus, used by the MCP server (python -m app mcp travel).
+# Terms checked on 22 December 2026: see docs/mcp-live-travel.md. Addresses only: the data is never committed.
+timetable:
+  name: "Renfe Data: high-speed, long and medium-distance timetable"
+  page: https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia
+  download: https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
+  licence: CC BY 4.0
+  credit: "Origen de los datos: Renfe Operadora"  # the wording Renfe's legal page suggests
+  not_included:
+    - fares
+    - seat availability
+    - delays and cancellations
+    - other train companies, such as iryo and Ouigo
+    - commuter (Cercanías) trains
+    - journeys with a change of train
+  # Names people use for a city, and the main stations each one means. Other names are matched against the timetable.
+  places:
+    Madrid: ["60000", "18000", "17000"]    # Puerta de Atocha, Atocha Cercanías, Chamartín
+    Seville: ["51003"]
+    Barcelona: ["71801"]                   # Sants
+    Valencia: ["03216", "65000"]           # Joaquín Sorolla, Estació del Nord
+    Córdoba: ["50500"]
+    Zaragoza: ["04040"]                    # Delicias
+    Alicante: ["60911"]
+    Bilbao: ["13200"]
