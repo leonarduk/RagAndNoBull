@@ -56,8 +56,8 @@ The agent adds four of its own:
 
 Points about the existing plan:
 
-- **Week 3 overlaps with Week 7.** `PLAN.md` lists "structured request logging: question, retrieved chunk IDs, answer, latency, cost" in Week 3 and says Weeks 7-9 build on it. Tasks 1 to 3 below are that item (decided), so build them once, whichever week comes first.
-- **Week 3 says to log the question and answer.** The owner has decided against that: traces leave both out by default (section 4). `PLAN.md` still has the old wording.
+- **Week 3 overlaps with Week 7.** The structured request logging in Week 3 of `PLAN.md` is tasks 1 to 3 below (decided), so build them once, whichever week comes first.
+- **No question or answer text by default.** Week 3 used to say to log both. The owner decided against it (section 4).
 
 - **Week 11 needs this.** The public demo is to show why each question was answered or refused, which tasks 2 and 6 record. It also means other people will use the service, which is the point at which decision 1 should be looked at again.
 - **Each piece of work ends with learning steps** (`PLAN.md`, "Learning as we go"): a wiki page, one file to read, something to try and three questions. That applies to each week below.
@@ -286,7 +286,7 @@ The 38 of 38 is a check that the records are right. It says nothing about how go
 | Private text gets into a log by a side route, such as an error message | Fixed list of fields, fixed reason codes, and the leak test |
 | Not storing questions makes real failures hard to reproduce | Accept it for now; add the opt-in setting if it proves a problem |
 | Three overlapping records of an agent run: run log, trace and audit trail | Decision 8. Give each a separate job, and link them by run id |
-| Request logging gets built twice, in Week 3 and Week 7 | Decided: tasks 1 to 3 are the Week 3 item. Update `PLAN.md` to say so |
+| Request logging gets built twice, in Week 3 and Week 7 | Decided: tasks 1 to 3 are the Week 3 item, and `PLAN.md` says so |
 | Real use tempts changes to the guardrails without measurement | Turn a missed refusal into a new golden question, then run an experiment |
 | The held-out questions leak into tuning | No task runs them. If their final run is traced, do not use those traces for tuning |
 | Work grows into a monitoring product | Keep to the out-of-scope list |
@@ -304,7 +304,7 @@ What an audit trail needs from the agent, checked against the code:
 
 | # | Decision | Status | Answer or recommendation |
 | --- | --- | --- | --- |
-| 1 | Store question and answer text? `PLAN.md` Week 3 says yes | **Decided**, 22 December 2026 | No, not by default. Revisit if other people use the service, or bad answers keep proving impossible to reproduce |
+| 1 | Store question and answer text? | **Decided**, 22 December 2026 | No, not by default. Revisit if other people use the service, or bad answers keep proving impossible to reproduce |
 | 2 | Are tasks 1 to 3 the Week 3 request logging item? | **Decided**, 22 December 2026 | Yes, build them once |
 | 3 | Write tracing by hand, or add OpenTelemetry? | Open | By hand; compare later if wanted |
 | 4 | Is tracing on by default? | Open | Yes, since it holds no text |
