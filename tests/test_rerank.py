@@ -90,6 +90,20 @@ def test_answers_use_the_new_order_but_the_relevance_check_does_not(store):
     assert refused.status == NOT_COVERED and len(refused.chunks) == 1 and unused.calls == []
 
 
+def test_the_relevance_check_is_the_same_with_hybrid_search(store):
+    class Blind(HashEmbedder):
+        def embed_query(self, text):  # points at the luggage page whatever is asked
+            return super().embed_query(PAGES["luggage"])
+
+    first = retrieve("customs?", store, Blind(), k=1, hybrid=True)[0]
+    closest = retrieve("customs?", store, Blind(), k=1)[0]
+    assert first.score < closest.score  # keywords put another chunk first, so the closest one is outside the top 1
+    for reranker in (None, Prefers("customs")):
+        answer = answer_question("customs?", store, Blind(), FakeGenerator(["Yes [1]."]), k=1, min_score=closest.score,
+                                 hybrid=True, reranker=reranker)
+        assert answer.status == NOT_COVERED
+
+
 def test_the_client_puts_scores_back_in_the_order_given():
     sent = []
 
