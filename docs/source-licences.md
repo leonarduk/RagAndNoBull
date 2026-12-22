@@ -1,6 +1,6 @@
 # Source licences
 
-What each travel source's publisher allows, checked on 22 December 2026, so the owner can decide which sources a demo may host. This is a reading of published terms, not legal advice. The owner confirms each licence; until then `licence_verified` in `travel/sources.yaml` stays as it was.
+What each travel source's publisher allows, checked on 22 December 2026, so the owner can decide which sources a demo may host. This is a reading of published terms, not legal advice. The owner confirmed these answers on 22 December 2026. `licence_verified` in `travel/sources.yaml` is true for the 13 sources that may be hosted, and stays false for the two Renfe pages so that nobody reads it as permission.
 
 **Result:** of the 15 sources, 11 are clear to host with a credit line, 2 (Wikivoyage) also need a share-alike condition met, and 2 (Renfe) should be left out. All 15 pages and every terms page linked here opened normally, except the EU decision noted under "What was not checked".
 

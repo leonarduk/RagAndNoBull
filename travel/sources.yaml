@@ -24,7 +24,7 @@ sources:
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
 
@@ -34,7 +34,7 @@ sources:
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
 
@@ -44,7 +44,7 @@ sources:
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
     notes: Also covers Madeira, Porto Santo and the Azores.
@@ -55,7 +55,7 @@ sources:
     publisher: UK Foreign, Commonwealth and Development Office
     licence: Open Government Licence v3.0
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
 
@@ -110,7 +110,7 @@ sources:
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
 
@@ -120,7 +120,7 @@ sources:
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
 
@@ -130,7 +130,7 @@ sources:
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
     notes: Used for mixed-passport group questions.
@@ -141,7 +141,7 @@ sources:
     publisher: European Commission (Your Europe)
     licence: CC BY 4.0
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
     notes: Used for mixed-passport group questions. The page links country-specific rules; check the Spain and Portugal ones.
@@ -152,7 +152,7 @@ sources:
     publisher: European Commission, Migration and Home Affairs
     licence: CC BY 4.0
     licence_evidence: The page links https://commission.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
     notes: Dated 27 July 2026 and may be superseded. Stale-risk source.
@@ -163,6 +163,6 @@ sources:
     publisher: UK Government
     licence: Open Government Licence v3.0
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
-    licence_verified: false
+    licence_verified: true
     checked_on: 2026-12-22
     commit_text: false
