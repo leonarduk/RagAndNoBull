@@ -5,8 +5,10 @@ import pytest
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, Answer
 from app.cli import main as app_main
 from app.providers import FakeGenerator
+from app.trace import ALLOWED, REFUSED, WARNED, TraceStore, Tracing
 from evals.__main__ import main
 from evals.refusal import ANSWER, REFUSE, RefusalResult, summarise
+from evals.trace_check import differences, outcome
 
 
 def result(expected, status, model="m", tokens=100):
@@ -87,3 +89,44 @@ def test_wrong_outcomes_are_marked(run, capsys):
 def test_the_refusal_eval_takes_one_k(run):
     with pytest.raises(SystemExit):
         run(FakeGenerator(), "-k", "5", "10")
+
+
+@pytest.mark.parametrize("generator, outcomes", [
+    (FakeGenerator(["Three [1]."]), ["answered", "live data"]), (FakeGenerator(["NOT_COVERED"]), ["not covered (model)", "live data"]),
+    (FakeGenerator(["Three."]), ["rejected", "live data"])])
+def test_each_trace_says_the_same_as_the_eval(run, tmp_path, capsys, generator, outcomes):
+    code, (saved,) = run(generator)
+    assert code == 0 and [r["outcome"] for r in saved["results"]] == outcomes and saved["traces_agree"] == 2
+    assert "traces that say the same as this eval: 2 of 2" in capsys.readouterr().out
+    [path] = (tmp_path / "output").rglob("*.traces.sqlite")
+    traces, total = TraceStore(path).recent(9)
+    assert total == 2 and [(trace["golden_id"], trace["entry"]) for trace in traces] == [("2", "eval"), ("1", "eval")]
+    assert not list((tmp_path / "data").rglob("traces.sqlite"))  # not among the owner's own questions
+    assert b"suitcases" not in path.read_bytes()
+
+
+def trace_of(store, *decisions, golden_id="1"):
+    with Tracing(store).question(golden_id=golden_id) as trace:
+        for check, decision in decisions:
+            trace.guardrail(check, decision, "x")
+        trace.set(status="answered")  # must not be believed
+
+
+def test_a_trace_that_disagrees_or_is_missing_is_reported(tmp_path):
+    store = TraceStore(tmp_path / "t.sqlite")
+    asked = [result(ANSWER, ANSWERED)]
+    assert differences(store, asked) == ["Q1: 0 traces instead of 1"]
+    trace_of(store, ("live_data", ALLOWED), ("relevance", REFUSED))
+    assert differences(store, asked) == ["Q1: the eval says answered, the trace says not covered (relevance)"]
+    assert differences(store, [result(REFUSE, NOT_COVERED, model="")]) == []
+    trace_of(store, ("citations", ALLOWED))
+    assert differences(store, asked) == ["Q1: 2 traces instead of 1"]
+
+
+@pytest.mark.parametrize("decisions, expected", [
+    ([("hosted_model", REFUSED)], "blocked"), ([("citations", ALLOWED), ("community_warning", WARNED)], "answered"),
+    ([("live_data", ALLOWED)], "unknown: no check stopped it, and the last one did not run")])
+def test_the_outcome_comes_from_the_decisions_alone(tmp_path, decisions, expected):
+    store = TraceStore(tmp_path / "t.sqlite")
+    trace_of(store, *decisions)
+    assert outcome(store.recent(1)[0][0]) == expected

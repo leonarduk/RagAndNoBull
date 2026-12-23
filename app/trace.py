@@ -34,7 +34,7 @@ INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_
 
 TRACE_FIELDS = frozenset({
     "corpus", "entry", "question_characters", "status", "k", "min_score", "search", "embedding_model", "reasoning_effort",
-    "prompt_sha256", "settings_sha256", "about", PROVIDER, MODEL, ERROR_TYPE,
+    "prompt_sha256", "settings_sha256", "about", "golden_id", PROVIDER, MODEL, ERROR_TYPE,
 })
 STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE})
 GUARDRAIL_FIELDS = ("check", "decision", "reason", "phrase", "specific_time", "score", "cutoff", "sources", "tool")
