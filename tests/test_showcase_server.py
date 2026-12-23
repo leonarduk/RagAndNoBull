@@ -99,11 +99,15 @@ def test_a_refusal_by_the_cutoff_shows_the_score_that_was_needed(start):
 
 def test_when_the_trace_cannot_be_read_the_answer_still_comes(start, monkeypatch, capfd):
     server = start()
+    read = server.service.traces.read
     monkeypatch.setattr(server.service.traces, "read", lambda trace_id: None)
     status, body, _ = call(server, "How many suitcases?")
     assert status == 200 and body["answer"] and body["evidence"] is None
     monkeypatch.setattr(server.service.traces, "read", lambda trace_id: {"chunks": [{"source_id": "gone", "start": 0, "end": 1, "content_sha256": ""}]})
     assert call(server, "How many suitcases?")[1]["evidence"] is None and "KeyError" in capfd.readouterr().err
+    monkeypatch.setattr(server.service.traces, "read", lambda trace_id: {**read(trace_id), "ms": None})  # damaged
+    status, body, _ = call(server, "How many suitcases?")
+    assert status == 200 and body["answer"] and body["evidence"] is None and "TypeError" in capfd.readouterr().err
     server.service.traces.path = tmp = server.service.root / "current.json"  # not a database
     monkeypatch.undo()
     assert call(server, "How many suitcases?")[1]["evidence"] is None and tmp.exists()
