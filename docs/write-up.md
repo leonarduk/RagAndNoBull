@@ -36,7 +36,7 @@ None was a clear improvement, and none was kept. With 29 questions only a large 
 
 - **A better score can hide worse answers.** Two changes scored 37 of 38 on refusals, up from 35, partly because one question got a reply that was wrong or said nothing. Reading the replies showed it.
 - **A model is a lenient marker.** The judge marked no answer wrong, yet four contradicted their sources.
-- **"The subject is only configuration" needed testing.** A second subject, four pages of Python documentation, ran without code changes except for one thing: the judge's instructions said "travel rules". It also showed that code lost its indentation. Both are fixed.
+- **"The subject is only configuration" needed testing.** A second subject, four pages of Python documentation, needed one code change to run every step: the judge's instructions said "travel rules". It also showed two faults in how pages become text: code lost its indentation, and footers were kept as content. All three are fixed.
 - **Permission is part of the design.** One publisher forbids reuse of its pages. They now stay on this computer, and code enforces it, but only after one early test had sent seven extracts to a hosted model.
 
 ## Cost and speed
