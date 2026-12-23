@@ -64,7 +64,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 **Design decisions**
 
-- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI and AWS Bedrock follow in Weeks 4-6. Model names live in configuration, never in code.
+- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI follows in Weeks 4-6; AWS Bedrock is set aside. Model names live in configuration, never in code.
 - **Hardware:** 32 GB RAM, 8 GB VRAM. Run a 4-bit 7-9B generator on the GPU, embeddings on the CPU, and a hosted judge on public data only.
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
@@ -226,9 +226,9 @@ Scale this to the change. A small fix or a documentation change needs none of it
 
 ### Beyond Week 3
 
-Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+Weeks 4-6 add an MCP server, an approval-gated agent and an Azure port on synthetic data. The Bedrock port was **set aside by the owner on 23 December 2026**, so it is not part of finishing Weeks 4-6. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
 
-**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). Next is the Azure and Bedrock port, which needs accounts, keys and a spending limit from the owner.
+**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). Next is the Azure port, which needs an account, a key and a spending limit from the owner.
 
 **Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
 
