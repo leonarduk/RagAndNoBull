@@ -159,6 +159,7 @@ One change at a time, compared question by question with the starting point abov
 | 2. Chunk size and overlap, three other settings | See below: measured at equal text, not equal k | | Not run | None better; 400 / 50 looks worse | No, 800 / 100 stays |
 | 3. Merge keyword search into vector search | 20/29 (better: Q30; worse: Q6, Q7, Q8, Q18, Q21; p=0.22) | 26/29 (worse: Q2, Q14; p=0.50) | 35/38 (no question changed) | No clear effect | No, off by default |
 | 4. Rerank the top 20 with a small model | 25/29 (better: Q2, Q14, Q30; worse: Q8, Q21; p=1.00). Main measure, k=3: 22/29, up from 17 (7 better, 2 worse; p=0.18) | 28/29 (no question changed) | 33/38 (worse: Q13, Q33; p=0.50) | No clear effect | No, off by default |
+| 5. Give the answer model 5 passages, not 10; the same with the reranker | 24/29; reranked 25/29 (both already known) | 28/29 today | 37/38 (better: Q16, Q20); reranked 35/38 (better: Q16; worse: Q44) | No clear effect. Right results leaned against 5: 20 of 33, from 26 | No, 10 stays |
 | 6. Prompt wording for Q9, Q16, Q17 and Q20, nine versions | Not run: search is unchanged | Not run | 35/38 to 37/38 | Fixes came with new mistakes | No, prompt unchanged |
 | 7. A second check on each answer by the same local model, two wordings | Not run: search is unchanged | Not run | Not run | Missed more than half of the bad replies | No, not built |
 
@@ -208,6 +209,32 @@ To repeat it, set `hybrid: true` under `search` in `config.yaml` and run both ev
 - **Setup:** code at `d0b9c46`; `bge-reranker-v2-m3-Q8_0.gguf` from `gpustack/bge-reranker-v2-m3-GGUF` (Apache 2.0, SHA-256 starting `a43c7c9b11a4`); snapshot `e02cfff641c9`, golden set `9a7410418b7e`. The starting point was run again first and gave the same results.
 
 To repeat it, start `llama-server` as shown in `config.example.yaml`, add the `llama-server` provider and the `rerank` role, set `rerank: 20` under `search`, and run both evals. Use `-k 3` with `evals.compare`.
+
+**Experiment 5 (22 December 2026): 5 passages instead of 10.** No clear effect, so the answer model still gets 10. The counts lean against 5, and the answer-or-refuse score hid that.
+
+- **What was tried:** the 10 best passages (today), the 5 best, and the 5 best after the reranker from experiment 4 has reordered 20.
+- **Main score, fixed before the runs:** right results on 33 questions. An answer needs every fact on a checklist and nothing that contradicts a source. A question the sources do not cover needs a refusal.
+
+| | 10 (today) | 5 | 5, reranked |
+| --- | --- | --- | --- |
+| Right results, run 1 / run 2 | 26 / 25 of 33 | 20 / 20 | 21 / 21 |
+| Against today, run 1 | | 2 better, 8 worse (p=0.11) | 2 better, 7 worse (p=0.18) |
+| Against today, run 2 | | 2 better, 7 worse (p=0.18) | 2 better, 6 worse (p=0.29) |
+| Answer-or-refuse outcome, both runs | 35/38 | 37/38 | 35/38 |
+| Seconds per answer, median of each run | 3.7 / 3.4 | 2.6 / 2.5 | 3.2 / 2.7 |
+| Tokens per answer | 2,308 | 1,284 | 1,287 |
+
+- **Better with 5, both ways:** Q16 was refused, as it should be, and Q17 no longer said that a passport issued over 10 years ago could still be valid.
+- **Worse with 5:** Q3, Q7, Q11, Q13, Q26, Q30, Q44 and Q50. **Worse with 5, reranked:** Q3, Q7, Q11, Q18, Q21, Q26 and Q44. Q26 counts in run 1 only, because today's own answer to it was wrong in run 2.
+- **Mostly not lost evidence:** 5 passages lose part of the marked evidence for five questions (Q2, Q12, Q14, Q22 and Q30). Only Q30 got worse, and Q2, Q12 and Q14 were already wrong. That is one fewer question than a clear result needs, so lost evidence alone could never have shown one. The other seven had all their marked evidence and still got worse: Q3 dropped an item from a list, and Q7 said the opposite of its source about strikes. With the reranker, only Q21 got worse after losing evidence.
+- **New contradictions:** with 5, Q3, Q7, Q13, Q20 and Q44 contradict a source where today's reply does not, and so does Q26 in run 1. Reranked, Q3 does, and Q26 in run 1. The rule said any of these blocks a change.
+- **The outcome score misled again:** 5 passages scored 37/38, partly because Q20 got an answer. That answer is wrong.
+- **"No clear effect" does not mean equal.** If 5 really made one answer in five worse, a test this size would show it only about 4 times in 10.
+- **Repeats:** both settings with 5 gave the same results twice. Today's replies matched earlier runs word for word in run 1, but 10 of 38 were worded differently in run 2. The cause is not known.
+- **Limits:** only Claude marked the replies. The settings were hidden, but not fully: a citation above [5] can only come from 10 passages, and Claude had read many of today's replies before. Three marks against 5 (Q13, Q44 and Q50) are judgement calls. Counted as right, they make it 23 of 33, with 2 better and 5 worse in run 1. Q5, Q6, Q8, Q9 and Q47 involve Renfe's pages, so only their outcomes were checked, and none changed. The hosted judge was not used, and these questions have been studied many times.
+- **Setup:** code at `171e2f4`; snapshot `e02cfff641c9`, golden set `9a7410418b7e`, prompt `c58b812fb127`; the reranker as in experiment 4, on the graphics card.
+
+To repeat the outcome scores, run `python -m evals travel refusal -k 5`, with and without the reranker settings.
 
 **Experiment 6 (22 December 2026): prompt wording for four wrong answers.** None of the nine wordings passed, so the prompt is unchanged.
 
