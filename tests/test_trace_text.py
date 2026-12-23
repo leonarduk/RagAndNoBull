@@ -196,6 +196,13 @@ def test_the_report_matches_a_hand_count(store, show):
                      ["community_warning", "1", "0", "0", "1", "both_kinds_cited 1"], ["lookup_rules", "0", "0", "0", "0"]]
 
 
+def test_the_report_counts_a_check_it_does_not_know_and_takes_no_id(store, show):
+    save(store, ANSWERED, guardrail=("from_a_newer_version", REFUSED, "new_reason", {}))
+    assert ["from_a_newer_version", "1", "0", "1", "0", "new_reason", "1"] in [line.split() for line in show("--guardrails")[1].splitlines()]
+    code, out, err = show("abc", "--guardrails")
+    assert (code, out) == (1, "") and "takes no id" in err
+
+
 def test_the_report_without_traces_or_with_only_old_ones(store, show, tmp_path):
     assert "No traces for demo yet" in show("--guardrails")[1] and not (tmp_path / "data").exists()
     save(store, ANSWERED)
