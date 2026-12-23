@@ -213,7 +213,7 @@ No generate step appears because the model was never asked.
 | --- | --- | --- |
 | Traces and guardrail decisions | `data/<corpus>/traces.sqlite` | 30 days |
 | Question text, if turned on | A separate table in the same file | 7 days |
-| Agent run log (exists) | `data/<corpus>/runs/` | No limit today; see decision 8 |
+| Agent run log (no longer written; see decision 8) | `data/<corpus>/runs/` | Old files stay until the owner deletes them |
 | Audit trail | `data/<corpus>/audit/`, one file a year | Until the owner deletes a whole file |
 
 - `data/` and `*.sqlite` are already in `.gitignore`, so neither can be committed by accident. Results published in the README are counts only.
@@ -325,8 +325,8 @@ What an audit trail needs from the agent, checked against the code:
 | 2 | Are tasks 1 to 3 the Week 3 request logging item? | **Decided**, 22 December 2026 | Yes, build them once |
 | 3 | Write tracing by hand, or add OpenTelemetry? | **Decided**, 22 December 2026 | OpenTelemetry, saving to SQLite on this computer through our own exporter. The recommendation had been to write it by hand |
 | 4 | Is tracing on by default? | **Decided**, 22 December 2026 | Yes, since it holds no text |
-| 5 | How long to keep records? | Traces **decided**, 22 December 2026; audit files open | Traces 30 days; audit files until deleted by hand |
+| 5 | How long to keep records? | Traces **decided**, 22 December 2026; audit files **provisional**, awaiting the owner | Traces 30 days; audit files until deleted by hand |
 | 6 | If the agent is not built, what happens to Week 9? | No longer needed | The agent is built, so the audit trail goes ahead |
 | 7 | Do Weeks 7-9 belong in this repo? | Settled by `PLAN.md` | Yes: it now says that all of it is part of this repo's plan. Each piece still needs the owner's go-ahead |
-| 8 | What happens to the agent's run log? | Open | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |
-| 9 | How does the audit trail say who acted? | Open | `agent` or `person`, never a name. One person uses this on their own computer, so a name adds personal data and no information |
+| 8 | What happens to the agent's run log? | **Provisional**, 23 December 2026: replaced, awaiting the owner. One commit, so it can be undone by itself. Old files are not deleted | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |
+| 9 | How does the audit trail say who acted? | **Provisional**, 23 December 2026: built as recommended, awaiting the owner | `agent` or `person`, never a name. One person uses this on their own computer, so a name adds personal data and no information |

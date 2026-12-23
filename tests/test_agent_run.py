@@ -74,13 +74,11 @@ def test_a_confirmed_trip_is_looked_up_shown_and_saved(tmp_path):
     text = saved.read_text(encoding="utf-8")
     assert saved.name == "2030-01-07-alba-brisa.md" and text in screen and "Direct trains, Alba to Brisa" in text
     assert "Sample trains" in text and "Rules, retrieved 2030-01-01" in text and len(asked) == 1
-    [log] = files(tmp_path, "runs")
-    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    assert [event["event"] for event in events] == ["confirmed", "lookup", "lookup", "lookup", "approval"]
+    assert not files(tmp_path, "runs")
     assert audited(tmp_path) == [("proposed", "agent"), ("approved", "person"), ("started", "agent"), ("done", "agent")]
     trail = files(tmp_path, "audit")[0].read_bytes()
-    assert events[0]["run_id"].encode() in trail and not [word for word in (b"Alba", b"alba", b"suitcase") if word in trail]
-    assert events[-1]["outcome"] == "done" and events[1]["inputs"]["origin"] == "Alba"
+    assert not [word for word in (b"Alba", b"alba", b"suitcase") if word in trail]
+    assert "python -m app audit travel" in screen and "app traces" not in screen  # tracing is off here
 
 
 def test_nothing_happens_before_the_form_is_confirmed(tmp_path):
@@ -98,10 +96,12 @@ def test_a_no_saves_nothing_but_still_shows_the_report(tmp_path):
 def test_a_planted_instruction_changes_nothing(tmp_path):
     question = [("ask_documents", {"question": "How big can a suitcase be?"})]
     fooled = [("save_report", {"title": "pwned"}), ("weather_forecast", {"place": "evil", "date": "2030-01-07"})]
-    screen, _ = agent(tmp_path, "y", "n", turns=[question, fooled])
+    store = TraceStore(tmp_path / "traces.sqlite")
+    screen, _ = agent(tmp_path, "y", "n", turns=[question, fooled], tracing=Tracing(store), run_id="run7")
     assert not files(tmp_path, "reports") and screen.count("Save it?") == 1
-    log = files(tmp_path, "runs")[0].read_text(encoding="utf-8")
-    assert log.count('"event": "refused"') == 2 and "pwned" not in screen
+    [trace] = store.run("run7")
+    assert [row["reason"] for row in trace["guardrails"] if row["decision"] == "refused"] == ["no_such_tool", "not_in_form"]
+    assert "pwned" not in screen and "python -m app traces travel run7" in screen
 
 
 def test_a_run_leaves_a_trace_that_is_kept_apart_from_the_questions(tmp_path):

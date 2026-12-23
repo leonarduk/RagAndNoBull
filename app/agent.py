@@ -51,8 +51,9 @@ class Findings:
 
 
 async def look_up(values: Values, settings: AgentSettings, model: ToolModel, tools: Sequence[dict], call: CallTool,
-                  log: Log, trace: Trace | None = None) -> Findings:
-    """tools are the offered tools in the chat API's format. The trace gets each lookup and each decision on the model's choices, without the inputs."""
+                  log: Log = lambda event, **details: None, trace: Trace | None = None) -> Findings:
+    """tools are the offered tools in the chat API's format. log gets every step with its inputs: the agent eval uses it, the agent
+    does not. The trace gets each lookup and each decision on the model's choices, without the inputs."""
     trace = trace or Trace()
     schemas = {tool["function"]["name"]: tool["function"]["parameters"] for tool in tools if tool["function"]["name"] in LOOKUPS}
     offered = [tool for tool in tools if tool["function"]["name"] in schemas]
