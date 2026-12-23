@@ -56,6 +56,13 @@ def test_html_source_line_breaks_are_spaces_except_in_pre():
     assert html_to_text("<pre>one\ntwo</pre>").text == "one\ntwo"
 
 
+def test_html_keeps_the_indentation_of_code():
+    page = ("<p>Run   this:</p><pre><span></span><span>with</span> <span>f:</span>\n    <span>data</span> = 1  \n    \n"
+            "\tif data:\n        <span>go</span>()\n</pre><p>  Done.</p>")
+    assert html_to_text(page).text == "Run this:\nwith f:\n    data = 1\n\n    if data:\n        go()\nDone."
+    assert html_to_text("<ul><li><pre>  one\n    two</pre></li></ul>").text == "-   one\n    two"
+
+
 def test_html_joins_cells_that_wrap_their_text_in_blocks():
     page = "<table><tr>\n<td><p>Item</p></td>\n<td><p>Price</p></td></tr><tr><td>A</td><td>B</td></tr></table>"
     assert html_to_text(page).text == "Item | Price\nA | B"

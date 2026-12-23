@@ -14,6 +14,7 @@ BLOCK_TAGS = {
 # Page furniture inside the content area, by class name (mostly MediaWiki: edit links, contents list, coordinates).
 SKIP_CLASSES = {"mw-editsection", "mw-indicators", "mw-indicator", "mw-jump-link", "toc", "geo", "catlinks", "printfooter"}
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+CODE_SPACE = "\ue000"  # stands in for a space inside <pre> until _tidy is done, so code keeps its indentation
 HEADINGS = {f"h{level}": level for level in range(1, 7)}
 
 
@@ -131,6 +132,8 @@ class _TextExtractor(HTMLParser):
             return
         if not self._pre:
             data = re.sub(r"\s+", " ", data)  # line breaks in the HTML source are not line breaks on the page
+        else:
+            data = data.expandtabs(4).replace(" ", CODE_SPACE)
         if self._marker:
             data = data.lstrip()
             if not data:
@@ -149,8 +152,8 @@ def _tidy(text: str) -> str:
     out: list[str] = []
     blank = 0
     for line in lines:
-        if line:
-            out.append(line)
+        if line.strip(CODE_SPACE):
+            out.append(line.rstrip(CODE_SPACE).replace(CODE_SPACE, " "))
             blank = 0
         else:
             blank += 1
@@ -161,6 +164,7 @@ def _tidy(text: str) -> str:
 
 def html_to_text(html: str) -> ParsedDocument:
     """Visible text with headings as '#' lines, list items as '- ', table cells joined by ' | '.
+    Preformatted text keeps its spaces, because indentation carries meaning in code.
 
     If the page has a <main> element only its content is kept; otherwise everything outside
     navigation, header, footer and script elements is kept.
