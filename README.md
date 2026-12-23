@@ -88,7 +88,7 @@ Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocid
 python -m app agent travel "Madrid to Seville tomorrow after 3pm, one UK passport, one large suitcase"
 ```
 
-It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. Each request to save, your answer and the result are recorded in `data/<corpus>/audit/`, without any trip details, and nothing is saved if that record can't be written. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
+It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. Each request to save, your answer and the result are recorded in `data/<corpus>/audit/`, without any trip details, and nothing is saved if that record can't be written. `python -m app audit travel` shows who allowed what, and `--verify` checks that no record was changed. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
 
 ## Decisions
 

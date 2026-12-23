@@ -1,6 +1,6 @@
 """Command line: python -m app fetch <corpus> | snapshot <corpus> | golden <corpus> | ingest <corpus> | search <corpus> <question> |
 ask <corpus> <question> | serve <corpus> | mcp <corpus> | agent <corpus> <request> |
-traces <corpus> [<id>]."""
+traces <corpus> [<id>] | audit <corpus> [<id>]."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +15,8 @@ from app.agent_settings import AgentConfigError
 from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
 from app.api import AskServer
 from app.approval import Ask, ask_at_keyboard
+from app.audit import AuditError, AuditTrail, by_action
+from app.audit_text import action_text, list_text as audit_list_text
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
@@ -78,6 +80,13 @@ def _parser() -> argparse.ArgumentParser:
     traces.add_argument("-n", type=_positive, default=20, help="how many to list (default 20)")
     traces.add_argument("--config", default="config.yaml")
     traces.add_argument("--data-root", default="data")
+    audit = sub.add_parser("audit", help="list what the agent asked to do, or show who allowed one action and what came of it")
+    audit.add_argument("corpus")
+    audit.add_argument("id", nargs="?", help="the id from the list, or its first characters")
+    audit.add_argument("--verify", nargs="?", const="", metavar="CHECKSUM",
+                       help="check that no record was changed; with a checksum you noted earlier, also that it is still there")
+    audit.add_argument("-n", type=_positive, default=20, help="how many to list (default 20)")
+    audit.add_argument("--data-root", default="data")
     for command in (ask, serve, mcp, agent):
         command.add_argument("-k", type=int, default=10, help="how many chunks the model may use (default 10)")
         command.add_argument("--config", default="config.yaml")
@@ -118,9 +127,11 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _agent(corpus, args, generator, ask)
         if args.command == "traces":
             return _traces(corpus, args)
+        if args.command == "audit":
+            return _audit(corpus, args)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
-            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch, TraceError) as exc:
+            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch, TraceError, AuditError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -350,6 +361,35 @@ def _traces(corpus: Path, args) -> int:
     traces, total = store.recent(args.n)
     print(list_text(traces, total) if traces else f"No traces for {corpus.name} yet, in {store.path}. Each question you ask leaves one.")
     return 0
+
+
+def _audit(corpus: Path, args) -> int:
+    """Only reads."""
+    trail = AuditTrail(Path(args.data_root) / corpus.name / "audit")
+    if not trail.files():
+        print(f"No audit records for {corpus.name} yet, in {trail.folder}. The agent leaves one when it asks to save something.")
+        return 1 if args.verify else 0
+    records = {path: trail.read(path) for path in trail.files()}
+    problems = [f"{path}: {problem}" for path in records for problem in trail.verify(path)]
+    if args.verify and not any(record["checksum"] == args.verify for found in records.values() for record in found):
+        problems.append(f"no record has the checksum {args.verify}: records were removed or rewritten since you noted it")
+    for problem in problems:
+        print(f"CHANGED  {problem}", file=sys.stderr)
+    if args.verify is not None:
+        for path, found in records.items():
+            print(f"{path}: {len(found)} records, latest checksum {found[-1]['checksum'] if found else 'none'}")
+        print("Something was changed: do not rely on these records." if problems else
+              "No record was changed. To be able to show later that none was cut off the end, note the latest checksum somewhere else.")
+        return 1 if problems else 0
+    actions = [action for found in records.values() for action in by_action(found).values()]
+    if args.id:
+        chosen = [action for action in actions if action[0]["action_id"].startswith(args.id.lower())]
+        if len(chosen) != 1:
+            raise AuditError(f"{len(chosen) or 'no'} actions begin with '{args.id}'{': give more of the id' if chosen else ''}")
+        print(action_text(chosen[0]))
+    else:
+        print(audit_list_text(actions[::-1][:args.n], len(actions)))
+    return 1 if problems else 0
 
 
 def _ingest(corpus: Path, args) -> int:

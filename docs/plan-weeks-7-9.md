@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 8 (tracing and guardrail logging) are now built; the rest is not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 11 (tracing, guardrail logging and the audit trail) are now built; tool-call traces are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -118,7 +118,7 @@ Four choices the plan left open:
 
 ### Week 9: audit trail
 
-**Tasks 9 and 10 are built**, in `app/audit.py` and the gate in `app/approval.py`. There is one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule. If the audit file cannot be written, the report is still shown, but not saved.
+**Tasks 9 to 11 are built**, in `app/audit.py`, `app/audit_text.py` and the gate in `app/approval.py`. `python -m app audit <corpus>` lists actions, an id shows one, and `--verify` looks for changes. `--verify <checksum>` also finds records cut off the end, if you noted that checksum earlier. There is one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule. If the audit file cannot be written, the report is still shown, but not saved.
 
 9. **Audit store.** A separate file that can only be added to, with a command to verify it.
    *Done when:* tests show that editing, deleting or reordering a record is refused or detected.
