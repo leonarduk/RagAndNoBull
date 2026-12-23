@@ -133,7 +133,7 @@ def _limited(url: str, payload: dict, spending: Spending) -> tuple[dict, int]:
 def _used(reply: dict) -> tuple[int, int] | None:
     """Tokens read and written, or None unless the reply says so in a way that can be trusted."""
     usage = reply["usage"] if isinstance(reply.get("usage"), dict) else {"prompt_tokens": reply.get("prompt_eval_count"), "completion_tokens": reply.get("eval_count")}
-    read, wrote = usage.get("prompt_tokens"), usage.get("completion_tokens", 0)
+    read, wrote = usage.get("prompt_tokens"), usage.get("completion_tokens", 0 if "data" in reply else None)  # embeddings write nothing
     if any(isinstance(count, bool) or not isinstance(count, int) or count < 0 for count in (read, wrote)):
         return None
     return read, wrote

@@ -16,7 +16,7 @@ Then open http://127.0.0.1:8000. The three steps make the smaller corpus, test i
 
 ## What it may show
 
-`build` copies only sources whose licence is verified, and never one marked `local_only`. The files of the others are not opened, and with `--download`, which a new server needs, they are not downloaded either. For travel that leaves 13 of 15 sources: both Renfe pages are left out ([why](source-licences.md)).
+`build` copies only sources whose licence is verified, and never one marked `local_only`. The files of the others are not opened, and with `--fetch`, which a new server needs, they are not downloaded either. For travel that leaves 13 of 15 sources: both Renfe pages are left out ([why](source-licences.md)).
 
 The golden questions shrink with it. Four of the 38 development questions need a Renfe page, so they are left out: Q5, Q6, Q8 and Q47. Held-out questions are never copied.
 
