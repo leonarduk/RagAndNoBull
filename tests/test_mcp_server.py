@@ -200,3 +200,34 @@ def test_the_command_speaks_only_mcp_on_stdout(tmp_path):
 def test_a_corpus_without_a_live_source_is_explained(tmp_path, capsys):
     assert main(["mcp", str(tmp_path)]) == 1
     assert "live.yaml" in capsys.readouterr().err
+
+
+def test_train_status_is_offered_only_when_the_corpus_has_it(tmp_path):
+    from app.train_status import StatusSource, TrainStatus
+
+    source = StatusSource(name="Sample delays", page="p", download="https://example.test/live", licence="l", credit="c",
+                          quiet_hours=(22, 2), not_included=("reasons",))
+    now = dt.datetime(2030, 1, 7, 9, tzinfo=dt.timezone.utc)
+
+    def downloader(url):
+        report = {"trip": {"tripId": "T1", "scheduleRelationship": "CANCELED"}}
+        body = {"header": {"timestamp": int(now.timestamp())}, "entity": [{"tripUpdate": report}]}
+        return Download(make_zip() if url == SOURCE.download else json.dumps(body).encode(), None)
+
+    trains = TrainTimes(SOURCE, tmp_path, "Check.", downloader, lambda: now)
+
+    async def run():
+        async with Client(build_server(trains, no_documents, None, TrainStatus(source, trains, "Check.", downloader, lambda: now))) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            return tools["train_status"], await client.call_tool("train_status", ROUTE), await client.call_tool("train_status", ROUTE | {"date": "x"})
+
+    tool, result, invalid = asyncio.run(run())
+    assert tool.annotations.read_only_hint and "Sample delays" in tool.description and "do not estimate it: reasons" in tool.description
+    assert not result.is_error and result.structured_content["trains"][0]["state"] == "cancelled"
+    assert invalid.is_error
+
+
+def test_the_agent_is_not_offered_train_status():
+    from app.agent import LOOKUPS
+
+    assert "train_status" not in LOOKUPS  # its report has no place for it: see docs/mcp-live-travel.md

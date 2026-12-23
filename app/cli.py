@@ -27,6 +27,7 @@ from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources
 from app.store import SQLiteStore, StoreModelMismatch
 from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
 from app.trace_text import NO_TEXT, guardrail_text, list_text, trace_text
+from app.train_status import TrainStatus, load_status_source
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
 
@@ -265,12 +266,14 @@ def tool_server(corpus: Path, args, generator: Generator | None):
     message = live_data.message if live_data else "Check the operator's website."
     trains = TrainTimes(load_timetable_source(corpus), Path(args.data_root) / corpus.name / "live", message)
     weather_source = load_weather_source(corpus)
+    status_source = load_status_source(corpus)
 
     def open_documents() -> Callable[[str], Answer]:
         """Called on the first question, so train times work without the index and models."""
         return build_ask(corpus, args, generator)
 
-    return build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None)
+    return build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None,
+                        TrainStatus(status_source, trains, message) if status_source else None)
 
 
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
