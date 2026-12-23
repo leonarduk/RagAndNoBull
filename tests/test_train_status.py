@@ -113,6 +113,11 @@ def test_a_skipped_stop_matters_only_at_the_two_stations(world, stop, state):
     assert world.states()["00101"]["state"] == state
 
 
+def test_a_late_train_that_skips_the_station_is_not_just_running(world):
+    world.feed = feed(update("T1", delay=600), update("T1", skipped=["A2"]))
+    assert world.states()["00101"] == {"state": "not_stopping_here"}
+
+
 def test_only_today_is_answered_and_nothing_is_downloaded_for_another_day(world):
     result = world.look(date="2030-01-08")
     assert (result["status"], result["reason"]) == ("not_found", "not_today") and "2030-01-07" in result["message"]
@@ -151,13 +156,23 @@ def test_an_added_train_does_not_count_as_a_mismatch(world):
 
 @pytest.mark.parametrize("body", [
     LookupFailed("secret-internal-host"), b"<html>", b"[]", b'{"header": {"timestamp": "x"}, "entity": []}',
-    b'{"header": {"timestamp": "1893999600"}, "entity": [{"tripUpdate": {"trip": {}}}]}', b"[" * 100_000,
+    b'{"header": {"timestamp": "1893999600"}, "entity": [{"tripUpdate": {"trip": {}}}]}',
+    feed(update(None)), b"[" * 100_000,
     feed(made_at=NOW - dt.timedelta(minutes=11)), feed(made_at=NOW + dt.timedelta(minutes=11)),
 ])
 def test_a_feed_that_is_down_broken_or_old_is_a_failed_lookup(world, body):
     world.feed = body
     result = world.look()
     assert result["status"] == "lookup_failed" and result["message"] == "The live lookup failed. Check the operator."
+
+
+def test_the_fetch_time_is_when_the_download_ended(world):
+    def slow(url):
+        world.time += dt.timedelta(seconds=5)
+        return Download(world.feed if url == SOURCE.download else world.zip, None)
+
+    status = TrainStatus(SOURCE, world.trains, "Check.", slow, lambda: world.time)
+    assert status.lookup("Alba", "Brezo", "2030-01-07")["source"]["fetched_at"] == "2030-01-07T09:00:05Z"
 
 
 def test_the_feed_is_kept_for_half_a_minute(world):

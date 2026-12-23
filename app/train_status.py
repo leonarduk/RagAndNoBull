@@ -124,6 +124,7 @@ class TrainStatus:
             if self._latest and dt.timedelta(0) <= now - self._latest[1] < KEEP:
                 return self._latest
             feed = _read(self._download(self.source.download).body)
+            now = self._now()  # again, because a download takes time
             if abs(now - feed.made_at) > MAX_AGE:
                 raise LookupFailed(f"{self.source.download}: the feed was made at {stamp(feed.made_at)}, so it is not live")
             self._latest = (feed, now)
@@ -188,7 +189,10 @@ def _read(body: bytes) -> _Feed:
             relationship = update["trip"].get("scheduleRelationship", "SCHEDULED")
             if relationship == "ADDED":
                 continue  # an extra train, which is not in the timetable
-            report = reports[str(update["trip"]["tripId"])]
+            trip_id = update["trip"]["tripId"]
+            if not isinstance(trip_id, str):
+                raise TypeError("a trip id must be text")
+            report = reports[trip_id]
             if relationship == "CANCELED":
                 report.cancelled = True
             elif relationship != "SCHEDULED":
