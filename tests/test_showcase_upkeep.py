@@ -80,9 +80,10 @@ def test_a_refresh_that_tests_only_search_reports_but_does_not_switch(run):
     assert "not put on the site" in health["notes"][-1] and "wiki" in health["notes"][0]
 
 
-def test_a_refresh_never_asks_for_a_page_that_may_not_be_shown(run):
+@pytest.mark.parametrize("command, extra", [("refresh", ()), ("build", ("--download",))])
+def test_a_page_that_may_not_be_shown_is_never_downloaded(run, command, extra):
     asked = []
-    run("refresh", (ANSWER,), PAGES, lambda url: (asked.append(url), opener()(url))[1])
+    assert run(command, (ANSWER,), PAGES, lambda url: (asked.append(url), opener()(url))[1], *extra)[0] == 0
     assert sorted(asked) == ["https://example.test/luggage", "https://example.test/wiki"]
 
 
