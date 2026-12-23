@@ -41,7 +41,7 @@ def session(tmp_path, *calls, body=None, documents=no_documents, weather=None, t
     trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.timezone.utc))
 
     async def run():
-        async with Client(build_server(trains, documents, weather, tracing)) as client:
+        async with Client(build_server(trains, documents, weather, tracing=tracing)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             return tools, [await client.call_tool(name, arguments) for name, arguments in calls]
 
@@ -220,3 +220,38 @@ def test_each_call_leaves_a_trace_without_its_inputs(tmp_path):
     assert steps[0]["outcome"] == "found" and steps[0]["looked_up_at"].startswith("2030-01-06") and steps[3]["outcome"] == "failed"
     saved = store.path.read_bytes()
     assert not [word for word in (b"zz", b"Alba", b"Brezo", b"2030-01-07") if word in saved]
+
+
+def test_train_status_is_offered_only_when_the_corpus_has_it(tmp_path):
+    from app.train_status import StatusSource, TrainStatus
+
+    source = StatusSource(name="Sample delays", page="p", download="https://example.test/live", licence="l", credit="c",
+                          quiet_hours=(22, 2), not_included=("reasons",))
+    now = dt.datetime(2030, 1, 7, 9, tzinfo=dt.timezone.utc)
+
+    def downloader(url):
+        report = {"trip": {"tripId": "T1", "scheduleRelationship": "CANCELED"}}
+        body = {"header": {"timestamp": int(now.timestamp())}, "entity": [{"tripUpdate": report}]}
+        return Download(make_zip() if url == SOURCE.download else json.dumps(body).encode(), None)
+
+    trains, store = TrainTimes(SOURCE, tmp_path, "Check.", downloader, lambda: now), TraceStore(tmp_path / "traces.sqlite")
+
+    async def run():
+        status = TrainStatus(source, trains, "Check.", downloader, lambda: now)
+        async with Client(build_server(trains, no_documents, None, status, Tracing(store))) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            return tools["train_status"], await client.call_tool("train_status", ROUTE), await client.call_tool("train_status", ROUTE | {"date": "x"})
+
+    tool, result, invalid = asyncio.run(run())
+    assert tool.annotations.read_only_hint and "Sample delays" in tool.description and "do not estimate it: reasons" in tool.description
+    assert not result.is_error and result.structured_content["trains"][0]["state"] == "cancelled"
+    assert invalid.is_error
+    steps = [trace["steps"][0] for trace in reversed(store.recent(9, TOOL_CALL)[0])]
+    assert [(step[TOOL], step["outcome"]) for step in steps] == [("train_status", "found"), ("train_status", invalid.structured_content["status"])]
+    assert steps[0]["looked_up_at"].startswith("2030-01-07T09") and b"Alba" not in store.path.read_bytes()
+
+
+def test_the_agent_is_not_offered_train_status():
+    from app.agent import LOOKUPS
+
+    assert "train_status" not in LOOKUPS  # its report has no place for it: see docs/mcp-live-travel.md

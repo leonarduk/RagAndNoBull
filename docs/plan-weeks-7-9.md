@@ -51,7 +51,7 @@ The agent adds four of its own:
 | Cost per question | Token counts; a price table in configuration | Token counts built; price table not found in the code | Tokens yes, money later |
 | Tool-call steps in a trace | The MCP server and the agent's lookups | Built | Yes |
 | Audit trail | The approval-gated agent: its actions and its approval step | Built, with one action (`save_report`) | Yes |
-| Azure and Bedrock port | | Not needed: a trace records whichever provider is configured | |
+| Azure port (Bedrock is set aside) | | Not needed: a trace records whichever provider is configured | |
 | pgvector store | | Not needed: tracing sits above the store interface | |
 
 Points about the existing plan:
