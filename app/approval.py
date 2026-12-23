@@ -49,6 +49,8 @@ class SaveFile:
 
 
 class Gate:
+    """Stands between the agent and its actions. The audit trail has no default on purpose: without one, actions could go unrecorded."""
+
     def __init__(self, ask: Ask, audit: AuditTrail, show: Callable[[str], None] = print, run_id: str = ""):
         self._ask, self._audit, self._show, self._run_id = ask, audit, show, run_id
         self._declined: set[str] = set()
@@ -71,7 +73,7 @@ class Gate:
             record.add(STARTED, AGENT)
         except AuditError as exc:
             self._show(f"Not done: {exc}")
-            return DECLINED if action.kind in self._declined else FAILED
+            return DECLINED if action.kind in self._declined else FAILED  # after a no, the no is the reason, recorded or not
         try:
             action.perform()
         except OSError as exc:  # any other error leaves "started" as the last record, so the outcome shows as unknown

@@ -8,6 +8,7 @@ from typing import Sequence
 from app.audit import APPROVED, DECLINED, DONE, FAILED, PROPOSED, STARTED
 from app.trace_text import table
 
+# Only an action whose start was recorded can have happened, because the start is always recorded first.
 _OUTCOMES = {
     PROPOSED: ("no answer recorded", "The agent asked, and no answer was recorded. It did not start."),
     APPROVED: ("approved, not started", "A person approved it, and no start was recorded."),
