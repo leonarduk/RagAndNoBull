@@ -42,7 +42,7 @@ def test_a_call_costs_what_its_tokens_cost_and_the_reply_is_limited(tmp_path):
 
 
 @pytest.mark.parametrize("server", [
-    Server(None), Server({"prompt_tokens": "many"}), Server({"prompt_tokens": 5}), Server({"prompt_tokens": -5, "completion_tokens": 1}), Server(error=ProviderError("timed out"))])
+    Server(None), Server({"prompt_tokens": "many"}), Server({"prompt_tokens": 5}), Server({"prompt_tokens": 5, "completion_tokens": 0}), Server({"prompt_tokens": -5, "completion_tokens": 1}), Server(error=ProviderError("timed out"))])
 def test_a_call_that_fails_or_does_not_say_keeps_the_most_it_could_cost(tmp_path, server):
     book = ledger(tmp_path)
     try:

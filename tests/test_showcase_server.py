@@ -117,6 +117,7 @@ def test_the_track_record_fits_the_outcome():
     part = lambda count, total: {"count": count, "total": total}
     scores = {"refused_when_it_should": part(7, 9), "refused_when_it_should_not": part(1, 25), "outcomes": part(31, 34), "rejected": 0}
     assert "not been tested" in track_record("answered", None)
+    assert "not been tested" in track_record("answered", {"outcomes": part(31, 34)})
     assert "2 of 9" in track_record("answered", scores) and "0 of 34" in track_record("rejected", scores)
     assert "1 of 25" in track_record("live_data", scores) and "1 of 25" in track_record("not_covered", scores)
 
