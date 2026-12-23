@@ -139,6 +139,7 @@ def watch(url: str, days: int, opener: Opener | None = None, now: dt.datetime | 
     now = now or dt.datetime.now(dt.timezone.utc)
     try:
         about = json.loads((opener or _urllib_opener)(url.rstrip("/") + "/about")[0])
+        is_open = about["open"]
         last = about["check"] and (about["check"]["ok"], now - dt.datetime.fromisoformat(about["check"]["on"]))
     except (FetchError, ValueError, KeyError, TypeError) as exc:
         return [f"the page did not say how it is: {type(exc).__name__}: {exc}"]
@@ -147,7 +148,7 @@ def watch(url: str, days: int, opener: Opener | None = None, now: dt.datetime | 
     ok, age = last
     return [*([] if ok else ["the last check found a problem: its server has the details in health.json"]),
             *([f"the last check was {age.days} days ago, so checks have stopped running"] if age > dt.timedelta(days=days) else []),
-            *([] if about.get("open") else ["the page is closed: the spending cap was reached"])]
+            *([] if is_open else ["the page is closed: the spending cap was reached"])]
 
 
 def _names(ids) -> str:
