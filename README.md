@@ -276,6 +276,8 @@ Can the service take on a new subject with only a new folder? `python-docs/` hol
 
 **Every step ran:** download, snapshot, passage check, indexing, search, `ask`, the web endpoint, and the retrieval and refusal evals. **It is not a clean pass**, because the answer eval's judge is told it is grading "travel rules" (`evals/answers.py`). That eval sends replies to a paid model and was not run.
 
+**Fixed since:** the subject is now a line in each corpus's `settings.yaml`. Travel's judge gets exactly the same instructions as before, so its scores still stand. The other problems below are not fixed.
+
 | Measure | Result |
 |---|---|
 | Every passage found, k=5 / k=10 | 4/8 / 7/8 |

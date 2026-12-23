@@ -1,4 +1,5 @@
 # Settings for the Python documentation corpus. Matching ignores case, uses whole words and allows a plural s.
+subject: the Python standard library   # what the questions are about; the answer eval tells its judge
 live_data:
   message: >-
     This depends on the current state of a release or package, which stored documentation cannot give. Check python.org

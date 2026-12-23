@@ -1,5 +1,6 @@
 """Consistency checks over every corpus folder (any top-level <corpus>/sources.yaml)."""
 import csv
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from app.golden import load_golden, parse_passages
 from app.live_data import load_live_data
 from app.sources import load_sources
+from evals.answers import SUPPORT_PROMPT, correctness_prompt
 
 ROOT = Path(__file__).resolve().parent.parent
 CORPORA = sorted(p.parent for p in ROOT.glob("*/sources.yaml"))
@@ -54,6 +56,11 @@ def test_live_data_settings_do_not_refuse_answerable_golden_questions(corpus):
         pytest.skip("no live-data settings or golden set")
     refused = [row["id"] for row in load_golden(corpus) if row["answerable"] == "yes" and rules.matches(row["question"])]
     assert refused == []
+
+
+def test_the_travel_judge_gets_the_instructions_behind_the_published_scores():
+    prompts = correctness_prompt(ROOT / "travel") + SUPPORT_PROMPT
+    assert hashlib.sha256(prompts.encode("utf-8")).hexdigest()[:12] == "381b7832c53e"  # as saved with the first answer eval run
 
 
 @pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
