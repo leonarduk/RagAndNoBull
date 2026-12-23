@@ -11,3 +11,6 @@
 # After "!evals", so that it is left out again
 evals/output
 **/__pycache__
+# Already left out by "*". Said again, last, so that no later line can let a file with keys in.
+config.yaml
+**/.env*
