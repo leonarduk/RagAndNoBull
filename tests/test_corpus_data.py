@@ -68,6 +68,7 @@ def test_the_travel_judge_gets_the_instructions_behind_the_published_scores():
 def test_a_python_version_question_is_live_only_next_to_a_date():
     rules = load_live_data(ROOT / "python-docs")
     assert not rules.matches("Which version of Python added pathlib?") and not rules.matches("What changed in that release?")
+    assert not rules.matches("Which Python versions have pathlib?") and rules.matches("Which versions are supported today?")
     assert rules.matches("Which version is out today?") and rules.matches("What is the latest version?")
 
 
