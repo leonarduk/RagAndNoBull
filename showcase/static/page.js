@@ -153,7 +153,7 @@ async function start() {
   showScores(about);
   showPages(about);
   if (!about.open) {
-    $("status").textContent = "The demo has used its budget for this month, so it is closed until next month. You can still read the pages below.";
+    $("closed").hidden = false;
     $("ask").disabled = true;
     $("examples").hidden = true;
   }
