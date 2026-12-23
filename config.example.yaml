@@ -31,7 +31,7 @@ chunking:
 search:
   hybrid: false   # true: merge a keyword search (BM25) into the vector search; uses the same index
   rerank: 0       # 20: a rerank model puts the best 20 results in a new order; needs the rerank role. 0 is off
-tracing:            # what happened to each question, saved in data/<corpus>/traces.sqlite on this computer; never the text
+tracing:            # what happened to each question, saved in data/<corpus>/traces.sqlite on this computer; never the text. The public page needs it on
   enabled: true
   keep_days: 30     # older traces are deleted
 store:
