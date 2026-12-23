@@ -64,7 +64,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 **Design decisions**
 
-- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI and AWS Bedrock follow in Weeks 4-6. Model names live in configuration, never in code.
+- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI uses the same client (`api: azure`, [setup](docs/azure.md)); AWS Bedrock is set aside. Model names live in configuration, never in code.
 - **Hardware:** 32 GB RAM, 8 GB VRAM. Run a 4-bit 7-9B generator on the GPU, embeddings on the CPU, and a hosted judge on public data only.
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
@@ -94,7 +94,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
-| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
+| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `train_status`, `weather_forecast` and `ask_documents` |
 | `app/agent_run.py`, `app/agent.py`, `app/form.py`, `app/report.py` | `python -m app agent <corpus> <request>`: confirms a trip, lets the model choose lookups, adds missed ones and builds the report |
 | `app/audit.py` | The audit trail: a file a year in `data/<corpus>/audit/` that can only be added to, each record holding a checksum of the one before |
 | `app/audit_text.py` | Shows the audit trail in plain words, for `python -m app audit` |
@@ -102,6 +102,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/agent_settings.py`, `travel/agent.yaml` | The agent's form and checklist for each corpus |
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
 | `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
+| `app/train_status.py` | Adds today's delays and cancellations to the timetable; fails when the live feed and the timetable do not match |
 | `app/weather.py` | Looks up the forecast for one place and day |
 | `app/trace.py` | Traces of each question, made with OpenTelemetry and saved to SQLite: `TraceStore` saves, reads and deletes by age, and keeps only a fixed list of fields. It also holds what each guardrail decided, with a fixed reason code |
 | `app/trace_text.py` | Shows saved traces in plain words, for `python -m app traces` |
@@ -228,9 +229,9 @@ Scale this to the change. A small fix or a documentation change needs none of it
 
 ### Beyond Week 3
 
-Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+Weeks 4-6 add an MCP server, an approval-gated agent and an Azure port on synthetic data. The Bedrock port was **set aside by the owner on 23 December 2026**, so it is not part of finishing Weeks 4-6. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
 
-**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). Next is the Azure and Bedrock port, which needs accounts, keys and a spending limit from the owner.
+**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). **Built, not run (23 December 2026):** the Azure OpenAI profile, tested offline only. A live run needs an account, a key and a spending limit from the owner: see [docs/azure.md](docs/azure.md).
 
 **Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
 
@@ -258,7 +259,7 @@ Keep the page plain. The showcase is the evidence, not the design.
 
 - **Built (22 December 2026):** train times from Renfe's open data and weather from Open-Meteo. Each source's terms, cost and limits, and the design, are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md). **Needs owner check:** compare one day's Madrid to Seville trains with Renfe's website.
 - **Not available:** fares, because no open source was found, so the train price above is still refused.
-- **Next:** today's delays and cancellations.
+- **Built (23 December 2026):** today's delays and cancellations, from Renfe's open live feed. **Needs owner check:** compare one delay with Renfe's website.
 - **Sources:** prefer official APIs and open data. Do not scrape a site whose terms forbid it.
 - **Read-only:** lookups only, with no booking, payment or login. Keys stay in environment variables.
 - **Still cited:** show the source and the time of the lookup, kept apart from answers based on stored documents. If a lookup fails, refuse as now.
