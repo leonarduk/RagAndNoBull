@@ -41,6 +41,13 @@ class Train:
 
 
 @dataclass(frozen=True)
+class Ride:
+    trip_id: str
+    from_stop: str
+    to_stop: str
+
+
+@dataclass(frozen=True)
 class _Call:
     sequence: int
     stop_id: str
@@ -110,7 +117,11 @@ class Timetable:
 
     def trains(self, origins: Collection[str], destinations: Collection[str], day: dt.date) -> list[Train]:
         """Direct trains leaving any of the origins on this calendar day, earliest first."""
-        found = []
+        return list(self.rides(origins, destinations, day))
+
+    def rides(self, origins: Collection[str], destinations: Collection[str], day: dt.date) -> dict[Train, set[Ride]]:
+        """The same trains, each with the trips behind it: a timetable can list one train as several trips."""
+        found: dict[Train, set[Ride]] = defaultdict(set)
         for start_day in (day - dt.timedelta(days=1), day):  # a trip that began yesterday can call here after midnight
             running = self._running.get(start_day, ())
             midnight = dt.datetime.combine(start_day, dt.time())
@@ -122,9 +133,13 @@ class Timetable:
                     continue
                 departs, arrives = (midnight + dt.timedelta(minutes=m) for m in (pair[0].departs, pair[1].arrives))
                 if departs.date() == day:
-                    found.append(Train(number, service, self.stations.get(pair[0].stop_id, ""),
-                                       self.stations.get(pair[1].stop_id, ""), departs, arrives))
-        return sorted(set(found), key=lambda train: (train.departs, train.arrives, train.number))
+                    train = Train(number, service, self.stations.get(pair[0].stop_id, ""),
+                                  self.stations.get(pair[1].stop_id, ""), departs, arrives)
+                    found[train].add(Ride(trip_id, pair[0].stop_id, pair[1].stop_id))
+        return dict(sorted(found.items(), key=lambda item: (item[0].departs, item[0].arrives, item[0].number)))
+
+    def has_trip(self, trip_id: str) -> bool:
+        return trip_id in self._trips
 
 
 def clean(text: str) -> str:
