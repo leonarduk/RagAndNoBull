@@ -3,7 +3,7 @@ import threading
 
 import pytest
 
-from app.trace import ERROR_TYPE, INPUT_TOKENS, Trace, TraceStore, Tracing
+from app.trace import AGENT_RUN, ERROR_TYPE, INPUT_TOKENS, Trace, TraceStore, Tracing
 
 DAY = 86_400 * 10**9
 
@@ -32,6 +32,13 @@ def ask(store, *steps, **fields):
             with trace.step(name):
                 pass
     return trace.id
+
+
+def test_an_agent_run_is_not_listed_among_the_questions(store):
+    question = ask(store)
+    run = ask(store, about=AGENT_RUN)
+    assert [[trace["trace_id"] for trace in store.recent(5, *about)[0]] for about in ((), (AGENT_RUN,))] == [[question], [run]]
+    assert store.recent(5)[1] == 1
 
 
 def raw(store):
