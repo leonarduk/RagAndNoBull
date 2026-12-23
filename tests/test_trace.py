@@ -34,6 +34,13 @@ def ask(store, *steps, **fields):
     return trace.id
 
 
+def test_the_file_is_made_by_the_first_trace_and_is_not_kept_open(store):
+    assert store.recent(5) == ([], 0) and not store.path.parent.exists()
+    ask(store)
+    assert store.recent(5)[1] == 1
+    store.path.unlink()  # Windows refuses this while the file is open
+
+
 def test_an_agent_run_is_not_listed_among_the_questions(store):
     question = ask(store)
     run = ask(store, about=AGENT_RUN)
