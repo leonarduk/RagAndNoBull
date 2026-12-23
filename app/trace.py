@@ -43,6 +43,9 @@ _CHUNK, _GUARDRAIL = "chunk", "guardrail"
 
 ALLOWED, REFUSED, WARNED = "allowed", "refused", "warned"  # what a guardrail decided
 
+# Every check that records a decision, in the order they run. The report uses it to name the ones that never ran.
+CHECKS = ("live_data", "relevance", "hosted_model", "not_covered", "citations", "community_warning", "lookup_rules")
+
 QUESTION, AGENT_RUN = "question", "agent_run"  # what a trace is about: its "about" field, absent for a question
 
 _SCHEMA = """
@@ -116,6 +119,22 @@ class TraceStore(SpanExporter):
         with self._reading() as db:
             found = db.execute("SELECT trace_id FROM traces WHERE substr(trace_id, 1, ?) = ?", (len(start), start.lower())) if db else []
             return [row[0] for row in found]
+
+    def guardrail_counts(self) -> tuple[list[tuple[str, str, str, int]], int, int]:
+        """(check, decision, reason, count) for every guardrail, in the order the checks run. Then how many traces hold
+        decisions, and how many there are in all: older ones and failures before the first check hold none."""
+        with self._reading() as db:
+            if db is None:
+                return [], 0, 0
+            [total] = db.execute("SELECT count(*) FROM traces").fetchone()
+            if not _has_guardrails(db):
+                return [], 0, total
+            [held] = db.execute("SELECT count(DISTINCT trace_id) FROM guardrails").fetchone()
+            rows = db.execute("""
+                SELECT json_extract(fields, '$.check') AS name, json_extract(fields, '$.decision') AS decision,
+                       json_extract(fields, '$.reason') AS reason, count(*) AS n
+                FROM guardrails GROUP BY name, decision, reason ORDER BY decision, n DESC, reason""").fetchall()
+        return sorted(rows, key=lambda row: CHECKS.index(row[0]) if row[0] in CHECKS else len(CHECKS)), held, total
 
     @contextmanager
     def _reading(self) -> Iterator[sqlite3.Connection | None]:

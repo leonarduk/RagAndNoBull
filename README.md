@@ -61,6 +61,12 @@ python -m app traces travel 26de53c8
 
 The list shows the time, the command used and the question's length, because the question itself is not saved.
 
+To count what each safety check decided, over all the traces kept:
+
+```
+python -m app traces travel --guardrails
+```
+
 ## Live train times and weather
 
 An MCP server lets an AI assistant look up scheduled Renfe trains and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
