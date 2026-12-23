@@ -74,7 +74,7 @@ class Visitors:
 
 class PageHandler(AskHandler):
     server: "PageServer"
-    _has_place = False
+    _has_place = _closed = False
 
     def do_GET(self) -> None:
         path = self.path.partition("?")[0]
@@ -136,8 +136,9 @@ class PageHandler(AskHandler):
         self._closed = isinstance(exc, CapReached)
 
     def _send(self, status: int, body: dict, headers: dict | None = None) -> None:
-        if getattr(self, "_closed", False) and status == 503:
+        if self._closed and status == 503:
             body = {"error": CLOSED}
+        self._closed = False  # the connection may ask again
         super()._send(status, body, headers)
 
     def version_string(self) -> str:
