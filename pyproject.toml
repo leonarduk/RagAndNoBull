@@ -22,7 +22,10 @@ mcp = ["mcp>=2.4,<3"]  # the MCP server only
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "evals*"]
+include = ["app*", "evals*", "showcase*"]
+
+[tool.setuptools.package-data]
+showcase = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
