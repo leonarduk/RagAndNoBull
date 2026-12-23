@@ -66,7 +66,10 @@ def correctness_prompt(corpus_dir: str | Path) -> str:
     """The grading instructions, naming the subject in <corpus>/settings.yaml. A corpus without one gets general wording."""
     path, subject = Path(corpus_dir) / "settings.yaml", None
     if path.exists():
-        subject = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("subject")
+        settings = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(settings, dict):
+            raise EvalError(f"{path} must hold named settings, not a list or a single value")
+        subject = settings.get("subject")
     if subject is not None and (not isinstance(subject, str) or not subject.strip() or "\n" in subject.strip()):
         raise EvalError(f"{path}: subject must be a short phrase on one line")
     return CORRECTNESS_PROMPT.replace("{subject}", f" about {subject.strip()}" if subject else "")

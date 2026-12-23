@@ -56,6 +56,9 @@ def test_the_judge_is_told_the_subject_of_the_corpus(tmp_path):
         settings.write_text(bad + "\n", encoding="utf-8")
         with pytest.raises(EvalError, match="subject must be"):
             correctness_prompt(tmp_path)
+    settings.write_text("- a list\n", encoding="utf-8")
+    with pytest.raises(EvalError, match="must hold named settings"):
+        correctness_prompt(tmp_path)
 
 
 def test_a_bad_judge_reply_is_tried_once_more_then_reported():
