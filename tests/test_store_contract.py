@@ -99,6 +99,12 @@ def test_list_sources_uses_the_first_chunk_added_not_the_lowest_index(store_fact
     assert store.list_sources()[0].metadata["year"] == 2026
 
 
+def test_list_sources_puts_ids_in_the_same_order_in_every_store(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk(source, 0, "text") for source in ("é", "b", "Z", "a-1", "a_1", "ß")])
+    assert [s.source_id for s in store.list_sources()] == ["Z", "a-1", "a_1", "b", "ß", "é"]
+
+
 def test_delete_source_removes_only_that_source(store_factory):
     store = store_factory()
     seed(store)

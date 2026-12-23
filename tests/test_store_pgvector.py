@@ -73,6 +73,31 @@ def test_the_connection_is_closed_when_opening_fails(server_index, monkeypatch, 
 
 
 @pytest.mark.service
+def test_someone_who_may_only_read_can_search_but_not_add(server_index):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    store, reader, chunk = PgVectorStore(server_index, "m"), f"reader_{uuid.uuid4().hex}", NewChunk("a", 0, "text", [1.0, 0.0])
+    store.add_chunks([chunk])
+    store.close()
+    schema = f"rag_{server_index.corpus}"
+    with psycopg.connect(server_index.url) as db:
+        db.execute(f"CREATE ROLE {reader} LOGIN PASSWORD 'test'")
+        db.execute(f"GRANT USAGE ON SCHEMA {schema} TO {reader}")
+        db.execute(f"GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {reader}")
+    try:
+        store = PgVectorStore(PostgresIndex(make_conninfo(server_index.url, user=reader, password="test"), server_index.corpus), "m")
+        assert len(store.search([1.0, 0.0])) == store.count() == 1
+        with pytest.raises(StoreError, match="permission denied"):
+            store.add_chunks([NewChunk("b", 0, "text", [1.0, 0.0])])
+        store.close()
+    finally:
+        with psycopg.connect(server_index.url) as db:
+            db.execute(f"DROP OWNED BY {reader}")
+            db.execute(f"DROP ROLE {reader}")
+
+
+@pytest.mark.service
 def test_two_first_writers_cannot_save_different_vector_lengths(server_index):
     stores, results, start = [PgVectorStore(server_index, "m") for _ in range(2)], [], threading.Barrier(2)
 

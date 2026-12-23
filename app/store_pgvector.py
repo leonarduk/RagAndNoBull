@@ -55,13 +55,16 @@ class PgVectorStore(Store):
         self._psycopg = _driver()
         from psycopg import sql
 
-        schema = sql.Identifier(f"rag_{index.corpus}")
+        name = f"rag_{index.corpus}"
+        schema = sql.Identifier(name)
         self._sql = lambda text: sql.SQL(text).format(s=schema)
         with self._errors():
             self._db = self._psycopg.connect(index.url, autocommit=True, connect_timeout=10)
         try:
             with self._errors():
-                self._create_tables()
+                # Someone who may only read can open an index that exists. The tables are made in one transaction, so one means all.
+                if self._db.execute("SELECT to_regclass(quote_ident(%s) || '.meta')", (name,)).fetchone()[0] is None:
+                    self._create_tables()
                 stored = self._get_meta("embedding_model")
             if stored != embedding_model:
                 raise StoreModelMismatch(
