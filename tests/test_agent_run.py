@@ -93,6 +93,14 @@ def test_a_no_saves_nothing_but_still_shows_the_report(tmp_path):
     assert "Direct trains, Alba to Brisa" in screen and "Not saved." in screen and not files(tmp_path, "reports")
 
 
+def test_when_the_audit_trail_cannot_be_written_the_person_is_told_and_nothing_is_saved(tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "audit").write_text("a file where the folder should be")
+    screen, _ = agent(tmp_path, "y")  # only the form is confirmed: nobody is asked about a save that could not be recorded
+    assert "Direct trains, Alba to Brisa" in screen and "Not done: the audit record could not be written" in screen and "Not saved." in screen
+    assert not files(tmp_path, "reports")
+
+
 def test_a_planted_instruction_changes_nothing(tmp_path):
     question = [("ask_documents", {"question": "How big can a suitcase be?"})]
     fooled = [("save_report", {"title": "pwned"}), ("weather_forecast", {"place": "evil", "date": "2030-01-07"})]
