@@ -82,7 +82,7 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 7: tracing
 
-**Tasks 1 to 4 are built**, in `app/trace.py` and `app/trace_text.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model.
+**Tasks 1 to 4 are built**, in `app/trace.py` and `app/trace_text.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model. With guardrail decisions as well it was 15 ms, measured the same way on 23 December 2026.
 
 1. **Trace store.** A new `app/trace.py`: a trace with timed steps, saved to SQLite, and deletion by age.
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.
