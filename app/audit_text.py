@@ -24,7 +24,7 @@ def outcome(records: Sequence[dict]) -> tuple[str, str]:
         if last["result"] == "declined_before":
             return "declined without asking", "It was not done, because a person had already said no to this kind of action in the same run."
         return "declined", "A person said no, so it was not done."
-    return _OUTCOMES[last["event"]]
+    return _OUTCOMES.get(last["event"], ("unknown", "Its last record is not one that this program writes, so the file was changed."))
 
 
 def list_text(actions: Sequence[list[dict]], total: int) -> str:
@@ -36,7 +36,10 @@ def list_text(actions: Sequence[list[dict]], total: int) -> str:
 def action_text(records: Sequence[dict]) -> str:
     first = records[0]
     short, full = outcome(records)
-    details = ", ".join(f"{name} {value:,}" for name, value in json.loads(first["details"]).items())
+    try:
+        details = ", ".join(f"{name} {value:,}" for name, value in json.loads(first["details"]).items())
+    except (ValueError, AttributeError, TypeError):  # only in a file that was changed
+        details = "unreadable"
     lines = [f"Action {first['action_id']}: {first['kind']}", f"Run {first['run_id'] or 'not recorded'} (its lookups: python -m app traces <corpus> {first['run_id'][:8]})", "", f"Outcome: {short}", full, "",
              f"What the person was shown is not kept, only its checksum: {first['shown_sha256']}"]
     if details:
@@ -48,4 +51,7 @@ def action_text(records: Sequence[dict]) -> str:
 
 def _when(record: dict) -> str:
     """In this computer's own time zone."""
-    return f"{datetime.fromisoformat(record['time']).astimezone():%Y-%m-%d %H:%M:%S}"
+    try:
+        return f"{datetime.fromisoformat(record['time']).astimezone():%Y-%m-%d %H:%M:%S}"
+    except (ValueError, OverflowError, OSError):  # only in a file that was changed
+        return "unreadable"

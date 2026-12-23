@@ -72,6 +72,18 @@ def test_verify_finds_a_changed_record_and_so_does_the_history(trail, show):
     assert code == 1 and "record 2 was changed" in err
 
 
+@pytest.mark.parametrize("change", ["event = 'bogus'", "details = '{'", "details = '[1]'", "details = '{\"a\": null}'", "time = 'soon'",
+                                    "time = '0001-01-01T00:00:00+00:00'", "kind = x'ff00'", "details = x'ff00'", "result = x'ff00'"])
+def test_a_tampered_record_is_reported_whatever_was_put_in_it(trail, show, change):
+    action = act(trail)
+    with closing(sqlite3.connect(trail.files()[0])) as db, db:
+        db.execute("DROP TRIGGER no_edit")
+        db.execute(f"UPDATE records SET {change}")
+    for words in ((), (action,), ("--verify",)):
+        code, out, err = show(*words)
+        assert code == 1 and out and "record 1 was changed" in err
+
+
 def test_a_noted_checksum_shows_that_the_end_was_cut_off(trail, show):
     act(trail, (DECLINED, PERSON))
     [path] = trail.files()
