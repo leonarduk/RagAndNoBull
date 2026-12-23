@@ -94,12 +94,13 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
-| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
+| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `train_status`, `weather_forecast` and `ask_documents` |
 | `app/agent_run.py`, `app/agent.py`, `app/form.py`, `app/report.py` | `python -m app agent <corpus> <request>`: confirms a trip, lets the model choose lookups, adds missed ones and builds the report |
 | `app/approval.py` | The gate: shows an action, asks, and does only that after a yes |
 | `app/agent_settings.py`, `travel/agent.yaml` | The agent's form and checklist for each corpus |
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
 | `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
+| `app/train_status.py` | Adds today's delays and cancellations to the timetable; fails when the live feed and the timetable do not match |
 | `app/weather.py` | Looks up the forecast for one place and day |
 | `app/trace.py` | Traces of each question, made with OpenTelemetry and saved to SQLite: `TraceStore` saves, reads and deletes by age, and keeps only a fixed list of fields |
 | `app/trace_text.py` | Shows saved traces in plain words, for `python -m app traces` |
@@ -256,7 +257,7 @@ Keep the page plain. The showcase is the evidence, not the design.
 
 - **Built (22 December 2026):** train times from Renfe's open data and weather from Open-Meteo. Each source's terms, cost and limits, and the design, are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md). **Needs owner check:** compare one day's Madrid to Seville trains with Renfe's website.
 - **Not available:** fares, because no open source was found, so the train price above is still refused.
-- **Next:** today's delays and cancellations.
+- **Built (23 December 2026):** today's delays and cancellations, from Renfe's open live feed. **Needs owner check:** compare one delay with Renfe's website.
 - **Sources:** prefer official APIs and open data. Do not scrape a site whose terms forbid it.
 - **Read-only:** lookups only, with no booking, payment or login. Keys stay in environment variables.
 - **Still cited:** show the source and the time of the lookup, kept apart from answers based on stored documents. If a lookup fails, refuse as now.

@@ -63,7 +63,7 @@ The list shows the time, the command used and the question's length, because the
 
 ## Live train times and weather
 
-An MCP server lets an AI assistant look up scheduled Renfe trains and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
+An MCP server lets an AI assistant look up scheduled Renfe trains, today's delays and cancellations, and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
 
 ```
 pip install -e '.[mcp]'
@@ -72,7 +72,7 @@ python -m app mcp travel
 
 These packages need version 2 of `mcp`. If another program on your computer needs version 1, install them in a [virtual environment](https://docs.python.org/3/library/venv.html) instead.
 
-Each live result shows its source and the time of the lookup. It cannot give ticket prices, seats or delays. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
+Each live result shows its source and the time of the lookup. It cannot give ticket prices or seats, and it knows about delays for today only. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
 
 Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia) (Origen de los datos: Renfe Operadora), CC BY 4.0. [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
 
