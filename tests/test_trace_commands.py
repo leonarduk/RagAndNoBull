@@ -61,7 +61,7 @@ def ask(corpus, monkeypatch):
                 monkeypatch.setattr("mcp.server.MCPServer.run", use)
                 cli.main(["mcp", str(corpus), *extra], generator=generator)
             else:  # the agent asks its questions through the same server
-                monkeypatch.setattr("app.agent_run.run", lambda request, corpus, data, model, server, ask: use(server))
+                monkeypatch.setattr("app.agent_run.run", lambda request, corpus, data, model, server, ask, **rest: use(server))
                 cli.main(["agent", str(corpus), "Alba to Brisa", *extra], generator=generator)
         return out
     return run
@@ -142,7 +142,7 @@ def test_old_traces_are_deleted_when_a_command_starts(corpus, monkeypatch, comma
         pytest.importorskip("mcp", reason="needs the mcp extra")
         shutil.copy(cli.Path(__file__).parents[1] / "travel" / "live.yaml", corpus)
         monkeypatch.setattr("mcp.server.MCPServer.run", lambda server: None)  # no question is asked
-        monkeypatch.setattr("app.agent_run.run", lambda *args: 0)
+        monkeypatch.setattr("app.agent_run.run", lambda *args, **rest: 0)
     words = {"ask": ["Any seats left?"], "agent": ["Alba to Brisa"], "serve": ["--port", "0"]}.get(command, [])
     cli.main([command, str(corpus), *words, "--embedder", "hash"], generator=FakeGenerator())
     assert TraceStore(path).read(old.id) is None

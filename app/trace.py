@@ -34,11 +34,16 @@ INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_
 
 TRACE_FIELDS = frozenset({
     "corpus", "entry", "question_characters", "status", "k", "min_score", "search", "embedding_model", "reasoning_effort",
-    "prompt_sha256", "settings_sha256", PROVIDER, MODEL, ERROR_TYPE,
+    "prompt_sha256", "settings_sha256", "about", PROVIDER, MODEL, ERROR_TYPE,
 })
 STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE})
+GUARDRAIL_FIELDS = ("check", "decision", "reason", "phrase", "specific_time", "score", "cutoff", "sources", "tool")
 CHUNK_FIELDS = ("rank", "source_id", "start", "end", "content_sha256", "score", "cited")
-_CHUNK = "chunk"
+_CHUNK, _GUARDRAIL = "chunk", "guardrail"
+
+ALLOWED, REFUSED, WARNED = "allowed", "refused", "warned"  # what a guardrail decided
+
+QUESTION, AGENT_RUN = "question", "agent_run"  # what a trace is about: its "about" field, absent for a question
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (trace_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ms REAL NOT NULL, fields TEXT NOT NULL);
@@ -46,6 +51,10 @@ CREATE INDEX IF NOT EXISTS traces_by_age ON traces (started_at);
 CREATE TABLE IF NOT EXISTS steps (
     trace_id TEXT NOT NULL REFERENCES traces ON DELETE CASCADE, position INTEGER NOT NULL,
     name TEXT NOT NULL, status TEXT NOT NULL, ms REAL NOT NULL, fields TEXT NOT NULL,
+    PRIMARY KEY (trace_id, position)
+);
+CREATE TABLE IF NOT EXISTS guardrails (
+    trace_id TEXT NOT NULL REFERENCES traces ON DELETE CASCADE, position INTEGER NOT NULL, fields TEXT NOT NULL,
     PRIMARY KEY (trace_id, position)
 );
 CREATE TABLE IF NOT EXISTS chunks (
@@ -92,13 +101,14 @@ class TraceStore(SpanExporter):
         except (sqlite3.Error, OSError) as exc:
             print(f"warning: old traces were not deleted: {exc}", file=sys.stderr)
 
-    def recent(self, limit: int) -> tuple[list[dict], int]:
-        """The newest traces, newest first, and how many there are in all."""
+    def recent(self, limit: int, about: str = QUESTION) -> tuple[list[dict], int]:
+        """The newest traces about questions, or about something else, newest first, and how many there are in all."""
+        chosen = "FROM traces WHERE coalesce(json_extract(fields, '$.about'), 'question') = ?"
         with self._reading() as db:
             if db is None:
                 return [], 0
-            ids = [row[0] for row in db.execute("SELECT trace_id FROM traces ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,))]
-            [total] = db.execute("SELECT count(*) FROM traces").fetchone()
+            ids = [row[0] for row in db.execute(f"SELECT trace_id {chosen} ORDER BY started_at DESC, rowid DESC LIMIT ?", (about, limit))]
+            [total] = db.execute(f"SELECT count(*) {chosen}", (about,)).fetchone()
         return [trace for trace in map(self.read, ids) if trace], total
 
     def find(self, start: str) -> list[str]:
@@ -128,10 +138,11 @@ class TraceStore(SpanExporter):
                 return None
             steps = db.execute("SELECT name, status, ms, fields FROM steps WHERE trace_id = ? ORDER BY position", (trace_id,))
             chunks = db.execute("SELECT fields FROM chunks WHERE trace_id = ? ORDER BY position", (trace_id,))
+            guardrails = db.execute("SELECT fields FROM guardrails WHERE trace_id = ? ORDER BY position", (trace_id,)) if _has_guardrails(db) else []
             started_at = datetime.fromtimestamp(trace[0] / 1e9, timezone.utc).isoformat(timespec="milliseconds")
             return {"trace_id": trace_id, "started_at": started_at, "ms": trace[1], **json.loads(trace[2]),
                     "steps": [{"name": name, "status": status, "ms": ms, **json.loads(fields)} for name, status, ms, fields in steps],
-                    "chunks": [json.loads(fields) for fields, in chunks]}
+                    "guardrails": [json.loads(fields) for fields, in guardrails], "chunks": [json.loads(fields) for fields, in chunks]}
 
     def _open(self) -> sqlite3.Connection:
         """A new connection each time, because SQLite connections cannot be shared between threads."""
@@ -148,19 +159,26 @@ class TraceStore(SpanExporter):
 
     def _save(self, root: ReadableSpan, steps: Sequence[ReadableSpan]) -> None:
         trace_id = format_trace_id(root.context.trace_id)
-        chunks = [event.attributes for event in root.events if event.name == _CHUNK]
+        chunks, guardrails = ([event.attributes for event in root.events if event.name == name] for name in (_CHUNK, _GUARDRAIL))
         with closing(self._open()) as db, db:
             db.execute("INSERT INTO traces VALUES (?, ?, ?, ?)",
                        (trace_id, root.start_time, _ms(root), _allowed(root.attributes, TRACE_FIELDS)))
             db.executemany("INSERT INTO steps VALUES (?, ?, ?, ?, ?, ?)",
                            [(trace_id, position, step.name, ERROR if step.status.status_code is StatusCode.ERROR else "ok",
                              _ms(step), _allowed(step.attributes, STEP_FIELDS)) for position, step in enumerate(steps)])
+            db.executemany("INSERT INTO guardrails VALUES (?, ?, ?)",
+                           [(trace_id, position, _allowed(row, GUARDRAIL_FIELDS)) for position, row in enumerate(guardrails)])
             db.executemany("INSERT INTO chunks VALUES (?, ?, ?)",
                            [(trace_id, position, _allowed(chunk, CHUNK_FIELDS)) for position, chunk in enumerate(chunks)])
             self._delete_old(db)  # here too, so that a server left running for months keeps to the limit
 
     def _delete_old(self, db: sqlite3.Connection) -> None:
         db.execute("DELETE FROM traces WHERE started_at < ?", (self.now() - self._keep,))
+
+
+def _has_guardrails(db: sqlite3.Connection) -> bool:
+    """False for a file last written before guardrails were recorded. Reading must not add the table."""
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'guardrails'").fetchone())
 
 
 def _ms(span: ReadableSpan) -> float:
@@ -200,6 +218,10 @@ class Trace:
 
     def add_chunk(self, **fields) -> None:
         self._root.add_event(_CHUNK, _present(fields), self._time())
+
+    def guardrail(self, check: str, decision: str, reason: str, **numbers) -> None:
+        """What one safety check decided, also when it let the question through. The reason is a fixed code, never free text."""
+        self._root.add_event(_GUARDRAIL, _present({"check": check, "decision": decision, "reason": reason, **numbers}), self._time())
 
     def found(self, chunks: Sequence) -> None:
         """The chunks in use now, in order. The last call is the one saved, also when a later step fails."""

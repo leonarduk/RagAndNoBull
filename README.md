@@ -48,7 +48,7 @@ The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `reject
 
 ## Traces
 
-Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found and the token counts. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
+Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found, the token counts, and what each safety check decided and why. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
 
 Traces are deleted after 30 days. To change that, or to turn tracing off, edit `tracing` in `config.yaml`. Traces are made with [OpenTelemetry](https://opentelemetry.io/), but nothing is sent anywhere.
 

@@ -15,6 +15,7 @@ from app.cli import main
 from app.providers import ConfigError, FakeToolModel, parse_config, require_local
 from app.rag import RetrievedChunk
 from app.live import Download
+from app.trace import AGENT_RUN, TraceStore, Tracing
 from app.train_times import TimetableSource, TrainTimes
 from app.weather import Weather, WeatherSource
 from gtfs_sample import make_zip
@@ -41,7 +42,7 @@ def server(tmp_path, asked):
     return build_server(trains, lambda: answer, Weather(source, "Check.", offline, lambda: NOW - dt.timedelta(days=60)))
 
 
-def agent(tmp_path, *answers, turns=()):
+def agent(tmp_path, *answers, turns=(), **options):
     answers, screen, asked = list(answers), [], []
 
     def ask(prompt):
@@ -49,7 +50,7 @@ def agent(tmp_path, *answers, turns=()):
         return answers.pop(0)
 
     code = run("Alba to Brisa on Monday with a suitcase", "travel", tmp_path / "data", FakeToolModel(TRIP, *turns),
-               server(tmp_path, asked), ask, screen.append, lambda: NOW)
+               server(tmp_path, asked), ask, screen.append, lambda: NOW, **options)
     assert not answers and code == 0
     return "\n".join(screen), asked
 
@@ -89,6 +90,16 @@ def test_a_planted_instruction_changes_nothing(tmp_path):
     assert not files(tmp_path, "reports") and screen.count("Save it?") == 1
     log = files(tmp_path, "runs")[0].read_text(encoding="utf-8")
     assert log.count('"event": "refused"') == 2 and "pwned" not in screen
+
+
+def test_a_run_leaves_a_trace_that_is_kept_apart_from_the_questions(tmp_path):
+    store = TraceStore(tmp_path / "traces.sqlite")
+    agent(tmp_path, "y", "n", turns=[[("save_report", {"title": "pwned"})]], tracing=Tracing(store))
+    [trace], total = store.recent(5, AGENT_RUN)
+    assert total == 1 and store.recent(5) == ([], 0)
+    assert (trace["status"], trace["entry"], [row["reason"] for row in trace["guardrails"]]) == ("finished", "agent", ["no_such_tool"])
+    saved = store.path.read_bytes()
+    assert not [word for word in (b"Alba", b"Brisa", b"suitcase", b"pwned", b"save_report", b"2030-01-07") if word in saved]
 
 
 LOCAL = {"providers": {"here": {"base_url": "http://127.0.0.1:11434/v1", "api_key_fallback": "x"},

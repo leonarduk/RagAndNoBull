@@ -16,10 +16,11 @@ from app.approval import DONE, Ask, Gate, SaveFile
 from app.form import agree_form
 from app.providers import ToolModel
 from app.report import build_report, report_path
+from app.trace import AGENT_RUN, MODEL, Trace, Tracing
 
 
 def run(request: str, corpus: Path, data_dir: Path, model: ToolModel, server: MCPServer, ask: Ask,
-        show: Callable[[str], None] = print, now: Callable[[], dt.datetime] = dt.datetime.now) -> int:
+        show: Callable[[str], None] = print, now: Callable[[], dt.datetime] = dt.datetime.now, tracing: Tracing | None = None) -> int:
     settings = load_agent_settings(corpus)
     started = now()
     values = agree_form(request, settings, model, ask, show, started.date())
@@ -30,7 +31,9 @@ def run(request: str, corpus: Path, data_dir: Path, model: ToolModel, server: MC
     log = run_log(log_path, now)
     log("confirmed", form=values, model=model.model_name)
     show(f"Looking up. The steps are logged on this computer in {log_path}")
-    findings = asyncio.run(_look_up(values, settings, model, server, log))
+    with (tracing or Tracing()).question(about=AGENT_RUN, corpus=Path(corpus).name, entry="agent", **{MODEL: model.model_name}) as trace:
+        findings = asyncio.run(_look_up(values, settings, model, server, log, trace))
+        trace.set(status="finished")
     action = SaveFile(report_path(data_dir / "reports", values, settings), build_report(values, settings, findings, started.date()))
     outcome = Gate(ask, show).request(action, "Save it?")
     log("approval", action=action.kind, file=action.path.name, outcome=outcome)
@@ -59,7 +62,7 @@ async def offered_tools(client: Client) -> list[dict]:
             for tool in (await client.list_tools()).tools]
 
 
-async def _look_up(values: Values, settings: AgentSettings, model: ToolModel, server: MCPServer, log: Log) -> Findings:
+async def _look_up(values: Values, settings: AgentSettings, model: ToolModel, server: MCPServer, log: Log, trace: Trace) -> Findings:
     async with Client(server) as client:  # in this process: no port is opened
         tools = await offered_tools(client)
 
@@ -67,4 +70,4 @@ async def _look_up(values: Values, settings: AgentSettings, model: ToolModel, se
             result = await client.call_tool(name, inputs)
             return result.structured_content or {"status": "failed", "message": "The lookup returned nothing usable."}
 
-        return await look_up(values, settings, model, tools, call, log)
+        return await look_up(values, settings, model, tools, call, log, trace)

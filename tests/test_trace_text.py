@@ -5,7 +5,7 @@ import pytest
 
 from app import cli
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
-from app.trace import INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, TraceStore, Tracing
+from app.trace import ALLOWED, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, WARNED, TraceStore, Tracing
 
 DAY = 86_400 * 10**9
 SEARCHED = ("live_data", "embed", "search", "relevance")
@@ -29,7 +29,7 @@ def show(tmp_path, capsys):
     return run
 
 
-def save(store, status, steps=ASKED, scores=(0.8, 0.7), cited=(), fails=None, **fields):
+def save(store, status, steps=ASKED, scores=(0.8, 0.7), cited=(), fails=None, guardrail=None, **fields):
     settings = {"entry": "ask", "question_characters": 48, "min_score": 0.65, "search": "vector", MODEL: "m", PROVIDER: "here"}
     try:
         with Tracing(store).question(**{**settings, **fields}) as trace:
@@ -41,6 +41,8 @@ def save(store, status, steps=ASKED, scores=(0.8, 0.7), cited=(), fails=None, **
                         raise ConnectionError("MARKER")
                     if name == "generate":
                         step.set_attributes({INPUT_TOKENS: 2228, OUTPUT_TOKENS: 105})
+            if guardrail:
+                trace.guardrail(guardrail[0], guardrail[1], guardrail[2], **guardrail[3])
             trace.set(status=status)
     except ConnectionError:
         pass
@@ -49,7 +51,7 @@ def save(store, status, steps=ASKED, scores=(0.8, 0.7), cited=(), fails=None, **
 
 @pytest.mark.parametrize("trace, reason, last_step", [
     ({"status": ANSWERED, "cited": (2,)}, "The model answered from 2 chunks and cited 1.", "citations valid? yes"),
-    ({"status": LIVE_DATA, "steps": SEARCHED[:1], "scores": ()}, "does not record which rule matched", "yes: refused here"),
+    ({"status": LIVE_DATA, "steps": SEARCHED[:1], "scores": ()}, "does not record which rule", "yes: refused here"),
     ({"status": NOT_COVERED, "steps": SEARCHED, "scores": (0.58, 0.5)},
      "Refused before asking the model: the best chunk scored 0.58, and at least 0.65 was needed.", "no: refused here"),
     ({"status": NOT_COVERED, "steps": SEARCHED, "scores": ()}, "the search found nothing", "no: refused here"),
@@ -65,6 +67,21 @@ def test_each_outcome_is_explained(store, show, trace, reason, last_step):
     steps = out.split("Steps\n")[1].split("\n\n")[0].splitlines()
     assert last_step in steps[-1] and len(steps) == len(trace.get("steps", ASKED))
     assert "refused here" not in "".join(steps[:-1]) and "Traces never hold the question" in out
+
+
+@pytest.mark.parametrize("status, guardrail, reason", [
+    (LIVE_DATA, ("live_data", REFUSED, "always", {"phrase": "seats left"}), "it contains 'seats left', which always needs live information."),
+    (LIVE_DATA, ("live_data", REFUSED, "with_specific_time", {"phrase": "ticket"}), "'ticket' and names a specific day, date or time."),
+    (BLOCKED, ("hosted_model", REFUSED, "blocked", {"sources": ["s1", "s2"]}), "It came from s1, s2."),
+    (REJECTED, ("citations", REFUSED, "empty_reply", {}), "It was empty."),
+    (REJECTED, ("citations", REFUSED, "no_citation", {}), "It cited nothing."),
+    (REJECTED, ("citations", REFUSED, "unknown_citation", {}), "It cited a source it was not given."),
+    (ANSWERED, ("community_warning", WARNED, "both_kinds_cited", {}), "A warning was shown"),
+    (ANSWERED, ("live_data", ALLOWED, "exception", {"phrase": "refund"}), "no, because 'refund' shows it is about a rule"),
+])
+def test_a_recorded_decision_gives_the_exact_reason(store, show, status, guardrail, reason):
+    out = show(save(store, status, guardrail=guardrail))[1]
+    assert reason in out and "does not record" not in out
 
 
 def test_one_trace_shows_its_numbers(store, show):
@@ -161,6 +178,16 @@ def test_reading_changes_nothing(tmp_path, show):
     trace_id, before = save(old, ANSWERED), old.path.read_bytes()
     assert show()[0] == show(trace_id)[0] == 0
     assert old.path.read_bytes() == before and [path.name for path in old.path.parent.iterdir()] == ["traces.sqlite"]
+
+
+def test_a_file_from_before_guardrails_can_still_be_read(store, show):
+    trace_id = save(store, LIVE_DATA)
+    with sqlite3.connect(store.path) as db:
+        db.execute("DROP TABLE guardrails")
+    db.close()
+    before = store.path.read_bytes()
+    assert "does not record which rule" in show(trace_id)[1] and store.path.read_bytes() == before
+    assert store.read(save(store, ANSWERED, guardrail=("citations", ALLOWED, "valid", {})))["guardrails"]  # the next trace adds the table
 
 
 def test_a_file_that_is_not_a_trace_file_is_an_error(store, show):

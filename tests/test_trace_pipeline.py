@@ -78,6 +78,44 @@ def test_each_outcome_leaves_its_own_steps(ask, options, status, steps, chunks):
     assert trace.get(ERROR_TYPE) == ("ProviderError" if status == "error" else None)
 
 
+def decisions(trace):
+    return [(row["check"], row["decision"], row["reason"]) for row in trace["guardrails"]]
+
+
+LET_THROUGH = [("live_data", "allowed", "no_match"), ("relevance", "allowed", "close_enough"), ("hosted_model", "allowed", "local_model"),
+               ("not_covered", "allowed", "no_marker"), ("citations", "allowed", "valid"), ("community_warning", "allowed", "one_kind_cited")]
+
+
+@pytest.mark.parametrize("options, before, last", [
+    ({}, 5, LET_THROUGH[5]),
+    ({"question": "Any seats left?"}, 0, ("live_data", "refused", "always")),
+    ({"min_score": 1.1}, 1, ("relevance", "refused", "below_cutoff")),
+    ({"generator": Hosted()}, 2, ("hosted_model", "refused", "blocked")),
+    ({"generator": FakeGenerator([" NOT_COVERED "])}, 3, ("not_covered", "refused", "exact")),
+    ({"generator": FakeGenerator(["NOT_COVERED, but MARKER"])}, 3, ("not_covered", "refused", "marker_with_extra_text")),
+    ({"generator": FakeGenerator(["MARKER"])}, 4, ("citations", "refused", "no_citation")),
+    ({"generator": FakeGenerator([""])}, 4, ("citations", "refused", "empty_reply")),
+    ({"generator": FakeGenerator(["MARKER [9]."])}, 4, ("citations", "refused", "unknown_citation")),
+    ({"generator": FakeGenerator(["Both [1][2]."]), "community": {"s1"}}, 5, ("community_warning", "warned", "both_kinds_cited")),
+], ids=lambda value: value[2] if isinstance(value, tuple) else "")
+def test_every_check_that_ran_is_recorded_whether_it_stopped_the_question_or_not(ask, options, before, last):
+    assert decisions(ask(**options)) == [*LET_THROUGH[:before], last]
+
+
+def test_the_numbers_and_sources_behind_a_decision_are_recorded(ask):
+    live, relevance = ask(min_score=1.1)["guardrails"]
+    assert relevance["score"] == pytest.approx(1) and relevance["cutoff"] == 1.1 and live["specific_time"] is False and "phrase" not in live
+    assert ask(question="Any SEATS LEFT on 14 March?")["guardrails"] == [
+        {"check": "live_data", "decision": "refused", "reason": "always", "phrase": "seats left", "specific_time": True}]
+    assert ask(generator=Hosted())["guardrails"][-1]["sources"] == ["s1", "s2"]
+    assert ("hosted_model", "allowed", "all_shareable") in decisions(ask(generator=Hosted(["Yes [1]."]), shareable={"s1", "s2"}))
+
+
+def test_a_question_that_finds_nothing_records_no_score(ask, monkeypatch):
+    monkeypatch.setattr("app.answer.retrieve", lambda *args, **options: [])
+    assert ask(min_score=0.5)["guardrails"][-1] == {"check": "relevance", "decision": "refused", "reason": "nothing_found", "cutoff": 0.5}
+
+
 def test_chunks_are_listed_in_the_order_the_model_saw_with_what_it_cited(ask):
     trace = ask(community={"s1"})
     assert [(chunk["source_id"], chunk["rank"], chunk["cited"]) for chunk in trace["chunks"]] == [("s2", 2, False), ("s1", 1, True)]

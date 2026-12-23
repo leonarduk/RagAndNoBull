@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 4 (tracing) are now built; guardrail logging and the audit trail are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 6 (tracing, and the record of guardrail decisions) are now built; the rest is not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -95,6 +95,12 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 8: guardrail logging
 
+**Tasks 5 and 6 are built.** Three choices the plan left open:
+
+- **An exception is recorded only when it changed the decision**, so `exception` means that the question would otherwise have been refused. "Can I get a refund?" is `no_match`.
+- **An agent run gets its own trace**, because its lookup rules belong to no single question. `TraceStore.recent` returns questions unless it is asked for runs.
+- **The local-model check and the form confirmation are not recorded.** Both happen before a run starts, and a run that never started leaves no trace.
+
 5. **Say why the live-data check fired.** Return the rule that matched, or the exception that let the question through, instead of only yes or no.
    *Done when:* the reason is tested for each kind of rule, and every existing live-data test gives the same decision as before.
 6. **Record every guardrail decision.** One row per check that ran, the agent's lookup rules included: its name, its decision, a fixed reason code and the numbers behind it.
@@ -162,7 +168,7 @@ Reasons are fixed codes, never copied text:
 | Not covered | `exact`, or `marker_with_extra_text` |
 | Citations | `empty_reply`, `no_citation` or `unknown_citation` |
 | Community warning | Shown or not |
-| Agent's lookup rules | `no_such_tool`, `bad_inputs`, `not_in_form`, `repeat` or `limit`. The current messages are free text, so they need codes |
+| Agent's lookup rules | `no_such_tool`, `bad_inputs`, `not_in_form`, `repeat` or `limit`. The current messages are free text, so they need codes. The tool's name is kept only if it is one of the three known ones, because any other name is the model's own text |
 
 ### Example
 
