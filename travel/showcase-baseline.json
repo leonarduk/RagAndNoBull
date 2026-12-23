@@ -1,0 +1,113 @@
+{
+  "run_at": "2026-12-23T20:56:13+00:00",
+  "snapshot": "fd7760674a21",
+  "golden_sha256": "d59c0a82b578",
+  "embedding_model": "nomic-embed-text document_prefix='search_document: '",
+  "search_settings": "vector",
+  "k": 10,
+  "questions_lost": [
+    "5",
+    "6",
+    "8",
+    "47"
+  ],
+  "search": {
+    "count": 24,
+    "total": 25,
+    "interval": [
+      0.8045552759497747,
+      0.9929039496133008
+    ],
+    "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "7": true,
+      "11": true,
+      "12": false,
+      "13": true,
+      "14": true,
+      "15": true,
+      "17": true,
+      "18": true,
+      "20": true,
+      "21": true,
+      "22": true,
+      "23": true,
+      "26": true,
+      "28": true,
+      "30": true,
+      "35": true,
+      "38": true,
+      "39": true,
+      "40": true,
+      "44": true,
+      "50": true
+    }
+  },
+  "generation_model": "qwen3.5:9b",
+  "prompt_sha256": "c58b812fb127",
+  "refused_when_it_should": {
+    "count": 7,
+    "total": 9,
+    "interval": [
+      0.4525833436728054,
+      0.9367762376877727
+    ]
+  },
+  "refused_when_it_should_not": {
+    "count": 1,
+    "total": 25,
+    "interval": [
+      0.007096050386699165,
+      0.19544472405022525
+    ]
+  },
+  "rejected": 0,
+  "seconds_per_answer": 2.42,
+  "outcomes": {
+    "count": 31,
+    "total": 34,
+    "interval": [
+      0.7703918204763959,
+      0.9695346096956899
+    ],
+    "passed": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "7": true,
+      "9": false,
+      "10": true,
+      "11": true,
+      "12": true,
+      "13": true,
+      "14": true,
+      "15": true,
+      "16": false,
+      "17": true,
+      "18": true,
+      "19": true,
+      "20": false,
+      "21": true,
+      "22": true,
+      "23": true,
+      "24": true,
+      "25": true,
+      "26": true,
+      "28": true,
+      "30": true,
+      "33": true,
+      "35": true,
+      "38": true,
+      "39": true,
+      "40": true,
+      "44": true,
+      "45": true,
+      "49": true,
+      "50": true
+    }
+  }
+}

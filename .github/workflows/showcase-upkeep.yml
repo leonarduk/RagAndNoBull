@@ -1,0 +1,48 @@
+# Keeps an eye on the public page. The schedule is switched off: uncomment it to turn it on. Until then this runs only
+# when somebody starts it by hand. A failed run is the alert, and GitHub emails it to whoever set the schedule.
+name: Showcase upkeep
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "23 6 * * 1" # Mondays, 06:23 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  # Downloads the sources that may be shown and tests search on them. It publishes nothing. It fails when a page is gone,
+  # a golden passage changed, or search got worse. It does not ask the answer model, which needs a graphics card or money.
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      ollama:
+        image: ollama/ollama:0.34.4
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[pdf,certs]"
+      - run: cp config.example.yaml config.yaml
+      - run: curl -sS --fail --retry 10 --retry-all-errors --max-time 600 http://127.0.0.1:11434/api/pull -d '{"model":"nomic-embed-text","stream":false}'
+      - run: python -m showcase refresh travel --search-only
+
+  # Asks the page that is online how its own last full check went. Set the repository variable SHOWCASE_URL to use it.
+  page:
+    if: vars.SHOWCASE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[certs]"
+      - env:
+          URL: ${{ vars.SHOWCASE_URL }}
+        run: python -m showcase watch "$URL"

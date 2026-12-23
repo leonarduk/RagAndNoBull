@@ -135,6 +135,10 @@ function showScores(about) {
   }
   box.append(list, make("p", "This shows whether it answers or refuses when it should, not whether each answer is right. The test is small, "
     + "and the system was adjusted with these questions in view, so expect it to do somewhat worse on yours.", { className: "small" }));
+  if (about.check) {
+    box.append(make("p", about.check.ok ? `Last checked on ${day(about.check.on)}, with no drop in quality.`
+      : `The check on ${day(about.check.on)} found a problem, so take extra care with answers until it is fixed.`, { className: about.check.ok ? "small" : "notice" }));
+  }
   if (scores.generation_model && scores.generation_model !== about.model) {
     box.append(make("p", `These tests used a different AI model (${scores.generation_model}) from the one answering here (${about.model}), so they may not hold for it.`,
       { className: "notice" }));

@@ -33,6 +33,7 @@ class Page:
     advice: str  # that this is a demo, and where the official advice is
     examples: tuple[str, ...]
     credits: dict[str, Credit]  # by licence, spelled as in sources.yaml
+    alert_when_worse_by: dict[str, int]  # how many more questions must get worse than better, for search and for outcomes
 
 
 @dataclass(frozen=True)
@@ -82,8 +83,11 @@ def load_page(corpus_dir: str | Path) -> Page:
         if not spec.get("text") or not spec.get("licence_url"):
             raise ConfigError(f"{path} credits, {licence}: text and licence_url are both needed")
         credits[str(licence)] = Credit(**{key: str(value).strip() for key, value in spec.items()})
+    alert = {"search": 2, "outcomes": 3, **_section(f"{path} alert_when_worse_by", data.get("alert_when_worse_by"), {"search", "outcomes"})}
+    for key, value in alert.items():
+        _whole(f"{path} alert_when_worse_by: {key}", value, 1)
     return Page(data["title"].strip(), data["intro"].strip(), data["advice"].strip(),
-                _names(f"{path} examples", data.get("examples")), credits)
+                _names(f"{path} examples", data.get("examples")), credits, alert)
 
 
 def load_serving(config: Config) -> Serving:

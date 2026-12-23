@@ -10,6 +10,9 @@ examples:          # never use a held-out golden question here
   - What compensation can I claim if my train is 90 minutes late?
   - Do I need a visa for Spain with a UK passport?
   - How much is a train from Madrid to Seville tomorrow?
+alert_when_worse_by:   # raise an alert when this many more questions got worse than better since the baseline
+  search: 2            # of 25. The same pages and model always give the same result
+  outcomes: 3          # of 34. Two runs in a row agreed on every question, but a model's replies can vary
 credits:           # what each licence asks for: see docs/source-licences.md
   Open Government Licence v3.0:
     text: Contains public sector information licensed under the Open Government Licence v3.0.

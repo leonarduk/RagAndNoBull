@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -136,8 +137,17 @@ class Service:
             "sources": [{"title": entry.title, "url": entry.url, "publisher": entry.publisher, "licence": entry.licence,
                          "community": entry.community, "retrieved_on": read_meta(raw_dir, entry.id)["retrieved_on"],
                          **self._credit(entry.licence, entry.url)} for entry in load_sources(release.corpus_dir / "sources.yaml")],
-            "sources_left_out": details["sources_left_out"], "scores": release.read("scores.json"),
+            "check": self._last_check(), "sources_left_out": details["sources_left_out"], "scores": release.read("scores.json"),
         }
+
+    def _last_check(self) -> dict | None:
+        """Only the date and the result: the details name golden questions and failures."""
+        path = self.root / "health.json"
+        try:
+            found = json.loads(path.read_text(encoding="utf-8"))
+            return {"on": found["checked_at"], "ok": found["ok"]}
+        except (OSError, ValueError, KeyError):  # never checked, or damaged: "watch" raises an alert for both
+            return None
 
     def _privacy(self) -> str:
         hosted = sorted({client.assignment.profile.name for client in (self.models.embedder, self.models.generator) if is_hosted(client)})
