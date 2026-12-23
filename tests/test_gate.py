@@ -104,6 +104,15 @@ def test_a_new_build_raises_the_minimum_and_names_a_question_it_drops(corpus, ca
     assert "no longer checked after this build: Q2" in capsys.readouterr().out
 
 
+def test_another_embedding_model_stops_the_check(corpus, monkeypatch, capsys):
+    run(corpus, "--build")
+    other = HashEmbedder()
+    other.index_name = "another-model"
+    monkeypatch.setattr(gate, "build_embedder", lambda config: other)
+    assert run(corpus) == 1
+    assert "not 'another-model'" in capsys.readouterr().err
+
+
 def test_other_chunks_stop_the_check_instead_of_being_scored(corpus, capsys):
     run(corpus, "--build")
     (corpus.parent / "config.yaml").write_text(CONFIG % 45, encoding="utf-8")
