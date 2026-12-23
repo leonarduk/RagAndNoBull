@@ -6,16 +6,18 @@ import threading
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from app.providers import Config, ConfigError, ProviderError
 from showcase import server as module
+from showcase.__main__ import _serve
 from showcase.evidence import track_record
 from showcase.server import CLOSED, PageServer, Visitors
 from showcase.service import Service
 from showcase.spending import CapReached, Ledger
-from showcase_sample import SECRET, make_service
+from showcase_sample import SECRET, build_release, make_service
 
 JSON = {"Content-Type": "application/json"}
 
@@ -174,6 +176,27 @@ def test_visitor_limits_slide_forget_and_hold_no_address():
     now[0] = 200_000
     visitors._forget(now[0])
     assert not visitors._asked
+
+
+def test_when_no_more_visitors_can_be_remembered_a_new_one_waits(monkeypatch):
+    monkeypatch.setattr(module, "MAX_VISITORS", 1)
+    visitors = Visitors(2, 3, lambda: 0.0)
+    assert [visitors.wait("192.0.2.1"), visitors.wait("192.0.2.2"), visitors.wait("192.0.2.1")] == [0, 3600, 0]
+
+
+def test_other_computers_are_let_in_only_when_the_pages_name_is_set(tmp_path):
+    with pytest.raises(ConfigError, match="hosts"):
+        _serve(make_service(tmp_path), SimpleNamespace(bind="0.0.0.0", port=0))
+
+
+def test_a_new_release_is_used_without_a_restart(start, tmp_path):
+    server = start()
+    assert len(call(server, path="/about")[1]["sources"]) == 2 and call(server, "How many suitcases?")[1]["status"] == "answered"
+    sources = tmp_path / "demo" / "sources.yaml"
+    kept = [line for line in sources.read_text(encoding="utf-8").splitlines() if "id: wiki" not in line]
+    sources.write_text("\n".join(kept), encoding="utf-8")
+    build_release(tmp_path / "demo", tmp_path)
+    assert len(call(server, path="/about")[1]["sources"]) == 1 and call(server, "How many suitcases?")[1]["status"] == "answered"
 
 
 def test_when_too_many_wait_the_next_is_turned_away(start):
