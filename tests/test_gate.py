@@ -98,6 +98,14 @@ def test_text_without_a_clear_licence_is_never_committed(corpus, change, capsys)
     assert "luggage is marked commit_text, but" in capsys.readouterr().err and not (corpus / "ci").exists()
 
 
+@pytest.mark.parametrize("text", ["{", "[]", "{}", '{"embedding_model": "x", "snapshot": "y", "minimum": {"5": 1}, "found": {"5": [], "10": []}}'])
+def test_a_damaged_gate_file_is_a_clear_error(corpus, text, capsys):
+    run(corpus, "--build")
+    (corpus / "ci" / "gate.json").write_text(text, encoding="utf-8")
+    assert run(corpus) != 0
+    assert "gate.json is damaged" in capsys.readouterr().err
+
+
 def test_a_corpus_without_saved_text_says_what_to_do(corpus, capsys):
     assert run(corpus) == 1
     assert "run the check with --build" in capsys.readouterr().err
