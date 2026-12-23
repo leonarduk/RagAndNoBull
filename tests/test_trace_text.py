@@ -144,7 +144,7 @@ def test_the_first_characters_of_an_id_are_enough_unless_two_share_them(store, s
         db.execute("INSERT INTO traces SELECT ? || substr(trace_id, 9), started_at, ms, fields FROM traces", (trace_id[:7] + "x",))
     db.close()
     code, out, err = show(trace_id[:7])
-    assert (code, out) == (1, "") and "2 traces begin with" in err
+    assert (code, out) == (1, "") and "2 ids begin with" in err
 
 
 @pytest.mark.parametrize("unknown", ["zzz", "%"])
@@ -224,6 +224,14 @@ def test_one_agent_run_can_be_shown_as_a_whole(store, show):
     assert "train_times found, unknown tool refused (no_such_tool)" in show("--lookups")[1]
     assert "Not listed: agent runs and tool calls (1)" in show()[1] and "The 2 most recent of 2" in show()[1]
     assert f"Agent run {run}" in show(trace.id)[1]
+
+
+def test_the_start_of_two_run_ids_is_not_enough(store, show):
+    for run in ("abc1", "abc2"):
+        with Tracing(store).question(about=AGENT_RUN, run_id=run, entry="agent"):
+            pass
+    code, out, err = show("abc")
+    assert (code, out) == (1, "") and "2 ids begin with 'abc'" in err and "Agent run abc1" in show("abc1")[1]
 
 
 def test_a_tool_call_from_an_assistant_can_be_shown(store, show):
