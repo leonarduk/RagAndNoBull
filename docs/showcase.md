@@ -24,6 +24,14 @@ Each result is a **release**: a folder in `data/showcase/<corpus>/releases/` wit
 
 Each source shows its publisher, the date it was saved and the credit its licence asks for, set in `<corpus>/showcase.yaml`. A licence with no credit there stops the server. An answer that cites Wikivoyage says it may be reused under CC BY-SA 4.0.
 
+## Why it answered or refused
+
+Under each result the page gives the reason and how often that kind of result was right in the latest tests. Opening "Steps and passages" shows each step with its time, then every passage found, with its score, its text and whether the answer used it.
+
+This comes from the question's [trace](../README.md#traces), which holds no text, only where each passage is. The server adds the passages' text from the search it has just done and sends it all with the answer. It cannot be looked up later, by the visitor or by anyone else. Tracing therefore has to be on: the server does not start without it.
+
+The code is in `showcase/evidence.py`, and the reasons are worded in `app/trace_text.py`, as for `python -m app traces`.
+
 ## Limits
 
 Set these under `showcase` in `config.yaml`. `config.example.yaml` explains each one.

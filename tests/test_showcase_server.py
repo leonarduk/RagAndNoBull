@@ -3,6 +3,7 @@ import http.client
 import json
 import re
 import threading
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pytest
 
 from app.providers import ConfigError, ProviderError
 from showcase import server as module
+from showcase.evidence import track_record
 from showcase.server import CLOSED, PageServer, Visitors
 from showcase.spending import CapReached, Ledger
 from showcase_sample import SECRET, make_service
@@ -59,6 +61,54 @@ def test_an_answer_has_its_sources_their_dates_and_their_credit(start):
 def test_an_answer_from_the_wiki_says_how_it_may_be_reused(start):
     _, body, _ = call(start(replies=["Often late [2]."]), "Are trains in the south often late?")
     assert body["notes"] == ["Reuse under Share."] and body["sources"][0]["history_url"] == "https://example.test/wiki?history"
+
+
+def test_an_answer_shows_every_step_and_passage_and_which_were_used(start):
+    _, body, _ = call(start(), "How many suitcases may each passenger carry?")
+    evidence = body["evidence"]
+    assert evidence["reason"] == "The model answered from 2 chunks and cited 1."
+    assert [step["name"] for step in evidence["steps"]] == ["live_data", "embed", "search", "hosted_model", "generate", "citations"]
+    assert all(step["did"] for step in evidence["steps"])
+    assert [(p["title"], p["cited"], p["credit"]) for p in evidence["passages"]] == [
+        ("Luggage rules", True, "Contains open text."), ("Wiki guide", False, "From the wiki.")]
+    assert "three suitcases" in evidence["passages"][0]["text"] and evidence["passages"][0]["score"] > evidence["passages"][1]["score"]
+    assert "not been tested" in body["track_record"]
+
+
+@pytest.mark.parametrize("question, replies, status, reason, steps, passages", [
+    ("Any seats left?", ["x"], "live_data", "Refused before searching", 1, 0),
+    ("What about giraffes?", ["NOT_COVERED"], "not_covered", "Refused by the model", 6, 2),
+    ("How many suitcases?", ["Three."], "rejected", "without citing its sources", 6, 2)])
+def test_every_refusal_can_be_followed_back_to_its_cause(start, question, replies, status, reason, steps, passages):
+    _, body, _ = call(start(replies=replies), question)
+    evidence = body["evidence"]
+    assert body["status"] == status and reason in evidence["reason"]
+    assert (len(evidence["steps"]), len(evidence["passages"])) == (steps, passages)
+    assert "Three." not in json.dumps(evidence["reason"])  # a rejected reply is never shown
+
+
+def test_a_refusal_by_the_cutoff_shows_the_score_that_was_needed(start):
+    server = start()
+    server.service.models = replace(server.service.models, min_score=0.99)
+    evidence = call(server, "What about giraffes?")[1]["evidence"]
+    assert "at least 0.99 was needed" in evidence["reason"] and evidence["cutoff"] == 0.99 and evidence["steps"][-1]["name"] == "relevance"
+
+
+def test_when_the_trace_cannot_be_read_the_answer_still_comes(start, monkeypatch, capfd):
+    server = start()
+    monkeypatch.setattr(server.service.traces, "read", lambda trace_id: None)
+    status, body, _ = call(server, "How many suitcases?")
+    assert status == 200 and body["answer"] and body["evidence"] is None
+    server.service.traces.path = tmp = server.service.root / "current.json"  # not a database
+    monkeypatch.undo()
+    assert call(server, "How many suitcases?")[1]["evidence"] is None and tmp.exists()
+
+
+def test_the_track_record_fits_the_outcome():
+    part = lambda count, total: {"count": count, "total": total}
+    scores = {"refused_when_it_should": part(7, 9), "refused_when_it_should_not": part(1, 25), "outcomes": part(31, 34), "rejected": 0}
+    assert "2 of 9" in track_record("answered", scores) and "0 of 34" in track_record("rejected", scores)
+    assert "1 of 25" in track_record("live_data", scores) and "1 of 25" in track_record("not_covered", scores)
 
 
 def test_the_page_says_what_it_is_and_lists_only_what_it_may_show(start):

@@ -24,5 +24,8 @@ blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--
 .wide { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); }
+caption { text-align: left; font-weight: 600; padding: .5rem 0 .25rem; }
+summary { cursor: pointer; color: var(--link); padding: .3rem 0; }
+.cited { border-left: 4px solid var(--link); padding-left: .8rem; }
 ul { padding-left: 1.2rem; }
 li { margin: .4rem 0; }

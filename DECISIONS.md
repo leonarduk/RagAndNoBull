@@ -59,6 +59,7 @@ A log of the choices made in this project and why. Each row should be something 
 | 2026-12-23 | The public page is built from a copy of the corpus that holds only sources with a verified licence, without held-out questions, and shows scores measured on that copy | Decided | A file that is not on the server cannot leak from it, and scores from the full corpus would describe a different system | A source's licence changes |
 | 2026-12-23 | Cap spending by setting aside the most a call could cost before making it, and close the page for the month when the cap is reached | Decided; the amount is open | Adding up costs afterwards lets several calls pass the cap together. This closes slightly early instead of slightly late | The provider's own limit proves strict enough alone |
 | 2026-12-23 | Extend the standard library's HTTP server for the public page instead of adding a web framework, and expect the host to provide HTTPS | Decided | The page needs four addresses. The limits are ours to write either way, and are easy to read here | It grows accounts, uploads or many visitors at once |
+| 2026-12-23 | Show visitors why their question was answered or refused, from its trace, sent once with the answer. There is no address for looking up a trace | Decided | A trace shows what somebody asked about, so only the person who asked may see it. The page and `python -m app traces` use the same wording, so they cannot disagree | Visitors want to share or revisit an answer |
 
 ## End of Week 1 review (22 December 2026)
 

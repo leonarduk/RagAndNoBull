@@ -62,8 +62,42 @@ function showAnswer(reply) {
       make("blockquote", source.snippet), credit(source));
     $("cited").append(box);
   }
+  showEvidence(reply);
   $("result").hidden = false;
   $("result").focus();
+}
+
+const STEPS = { live_data: "Live check", embed: "Read the question", search: "Search", relevance: "Relevance check", rerank: "Reorder",
+  hosted_model: "Sharing check", generate: "Ask the model", citations: "Citation check" };
+
+function showEvidence(reply) {
+  const evidence = reply.evidence;
+  $("reason").textContent = evidence ? evidence.reason : "The record of this question could not be read, so there is no explanation.";
+  $("record").textContent = reply.track_record;
+  $("how").hidden = !evidence;
+  $("how").open = false;
+  if (!evidence) return;
+  $("steps").replaceChildren(...evidence.steps.map((step) => {
+    const row = make("tr");
+    row.append(make("td", STEPS[step.name] || step.name), make("td", step.did), make("td", `${step.seconds.toFixed(2)} s`));
+    return row;
+  }));
+  $("how-note").textContent = `It took ${evidence.seconds.toFixed(1)} seconds.`
+    + (evidence.passages.length ? " A chunk is a passage cut from a page. Its score says how close it is in meaning to your question: 1 is the most."
+      + (evidence.cutoff === null ? "" : ` If the best score is below ${evidence.cutoff}, it refuses without asking the model.`)
+      : " It stopped before searching, so there are no passages.");
+  $("passages").replaceChildren();
+  if (evidence.passages.length) $("passages").append(make("h3", `The ${evidence.passages.length} passages it found`));
+  for (const passage of evidence.passages) {
+    const box = make("div", "", { className: passage.cited ? "source cited" : "source" });
+    const title = make("p", `[${passage.number}] `);
+    title.append(link(passage.title, passage.url));
+    const text = make("details");
+    text.append(make("summary", "Read the passage"), make("blockquote", passage.text), credit(passage));
+    box.append(title, make("p", `Score ${passage.score.toFixed(3)}, number ${passage.rank} in the search, ${passage.cited ? "used in the answer" : "not used"}. `
+      + `Page saved on ${day(passage.retrieved_on)}.`, { className: "small" }), text);
+    $("passages").append(box);
+  }
 }
 
 async function ask(event) {
