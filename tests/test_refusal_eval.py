@@ -105,6 +105,14 @@ def test_each_trace_says_the_same_as_the_eval(run, tmp_path, capsys, generator, 
     assert b"suitcases" not in path.read_bytes()
 
 
+def test_a_disagreement_is_counted_and_printed(run, capsys, monkeypatch):
+    monkeypatch.setattr("evals.trace_check.outcome", lambda trace: "blocked" if trace["golden_id"] == "1" else "live data")
+    code, (saved,) = run(FakeGenerator(["Three [1]."]))
+    out = capsys.readouterr().out
+    assert code == 0 and saved["traces_agree"] == 1 and "traces that say the same as this eval: 1 of 2" in out
+    assert "Q1: the eval says answered, the trace says blocked" in out
+
+
 def trace_of(store, *decisions, golden_id="1"):
     with Tracing(store).question(golden_id=golden_id) as trace:
         for check, decision in decisions:
@@ -124,6 +132,7 @@ def test_a_trace_that_disagrees_or_is_missing_is_reported(tmp_path):
 
 
 @pytest.mark.parametrize("decisions, expected", [
+    ([], "unknown: no check was recorded"),
     ([("hosted_model", REFUSED)], "blocked"), ([("citations", ALLOWED), ("community_warning", WARNED)], "answered"),
     ([("live_data", ALLOWED)], "unknown: no check stopped it, and the last one did not run")])
 def test_the_outcome_comes_from_the_decisions_alone(tmp_path, decisions, expected):
