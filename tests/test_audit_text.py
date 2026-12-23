@@ -53,6 +53,11 @@ def test_the_history_says_who_allowed_it_and_what_came_of_it(trail, show, events
     assert short in show()[1].splitlines()[-1]
 
 
+def test_an_action_without_a_run_id_points_to_no_lookups(trail, show):
+    out = show(trail.propose("save_report", {}, "the report").id)[1]
+    assert "Run not recorded\n" in out and "app traces" not in out
+
+
 def test_the_list_is_newest_first(trail, show):
     ids = [act(trail) for _ in range(3)]
     rows = [line.split()[0] for line in show("-n", "2")[1].splitlines()[3:]]

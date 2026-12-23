@@ -40,7 +40,8 @@ def action_text(records: Sequence[dict]) -> str:
         details = ", ".join(f"{name} {value:,}" for name, value in json.loads(first["details"]).items())
     except (ValueError, AttributeError, TypeError):  # only in a file that was changed
         details = "unreadable"
-    lines = [f"Action {first['action_id']}: {first['kind']}", f"Run {first['run_id'] or 'not recorded'} (its lookups: python -m app traces <corpus> {first['run_id'][:8]})", "", f"Outcome: {short}", full, "",
+    run = f"{first['run_id']} (its lookups: python -m app traces <corpus> {first['run_id'][:8]})" if first["run_id"] else "not recorded"
+    lines = [f"Action {first['action_id']}: {first['kind']}", f"Run {run}", "", f"Outcome: {short}", full, "",
              f"What the person was shown is not kept, only its checksum: {first['shown_sha256']}"]
     if details:
         lines.append(f"Recorded about it: {details}")
