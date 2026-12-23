@@ -22,7 +22,7 @@ from typing import Callable, Protocol, Sequence
 import numpy as np
 import yaml
 
-APIS = ("openai", "ollama")  # how a server is asked to chat; see OllamaGenerator
+APIS = ("openai", "ollama", "azure")  # how a server is spoken to; see OllamaGenerator and _azure_problem
 ROLES = ("embed", "generate", "judge", "rerank")
 
 # transport(url, headers, payload) -> parsed JSON response; injectable so tests stay offline.
@@ -81,13 +81,14 @@ class RoleAssignment:
     query_prefix: str = ""
     add_headings: bool = False  # embed role only: embed each chunk with its page title and headings in front
     min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
+    send_temperature: bool = True  # generate and judge roles: false for models that reject the setting
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
 
     @property
     def hosted(self) -> bool:
         """Decided by the server's address, not its name. Ollama runs models tagged "cloud" on its own servers, even
-        when it is called on this computer."""
-        return not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
+        when it is called on this computer. Azure is never local, even through an address on this computer."""
+        return self.profile.api == "azure" or not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -136,6 +137,16 @@ def _flag(where: str, key: str, value: object) -> bool:
     raise ConfigError(f"{where}: {key} must be true or false, not {value!r}")
 
 
+def _azure_problem(spec: dict) -> str | None:
+    """What stops this profile from working with Azure OpenAI's v1 API, which needs no api-version."""
+    address = urllib.parse.urlsplit(str(spec["base_url"]).rstrip("/"))
+    if address.scheme != "https" or address.path != "/openai/v1" or address.query:
+        return "base_url must look like https://YOUR-RESOURCE.openai.azure.com/openai/v1"
+    if not spec.get("api_key_env") or spec.get("api_key_fallback"):
+        return "the key must come from the environment: set api_key_env and no api_key_fallback"
+    return None
+
+
 def _tracing(section: dict) -> dict:
     """Both settings have a default, so a config.yaml from before tracing still works."""
     enabled, days = section.get("enabled"), section.get("keep_days")
@@ -153,6 +164,8 @@ def parse_config(data: dict) -> Config:
         api = spec.get("api") or "openai"
         if api not in APIS:
             raise ConfigError(f"provider '{name}': api must be one of {', '.join(APIS)}, not {api!r}")
+        if api == "azure" and (problem := _azure_problem(spec)):
+            raise ConfigError(f"provider '{name}': {problem}")
         providers[name] = Profile(
             name=name,
             base_url=str(spec["base_url"]).rstrip("/"),
@@ -178,6 +191,8 @@ def parse_config(data: dict) -> Config:
             query_prefix=str(spec.get("query_prefix") or ""),
             add_headings=_flag(f"role '{role}'", "add_headings", spec.get("add_headings")),
             min_score=_optional_number(role, "min_score", spec.get("min_score")),
+            send_temperature=spec.get("send_temperature") is None or _flag(
+                f"role '{role}'", "send_temperature", spec["send_temperature"]),
             reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
     chunking = data.get("chunking") or {}
@@ -293,7 +308,9 @@ class _OpenAICompat:
         self._transport = transport or _urllib_transport
 
     def _headers(self) -> dict:
-        return {"Authorization": f"Bearer {self.assignment.profile.api_key()}", "Content-Type": "application/json"}
+        key = self.assignment.profile.api_key()
+        login = {"api-key": key} if self.assignment.profile.api == "azure" else {"Authorization": f"Bearer {key}"}
+        return {**login, "Content-Type": "application/json"}
 
     def _call(self, path: str, payload: dict | None) -> dict:
         return self._transport(f"{self.assignment.profile.base_url}{path}", self._headers(), payload)
@@ -354,7 +371,7 @@ class OpenAIGenerator(_OpenAICompat):
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         message = self._chat({"messages": messages, "temperature": temperature})
-        if "content" not in message or not isinstance(message["content"], (str, type(None))):
+        if not isinstance(message.get("content"), str):
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape")
         return message["content"]
 
@@ -368,6 +385,8 @@ class OpenAIGenerator(_OpenAICompat):
 
     def _chat(self, payload: dict) -> dict:
         payload = {"model": self.model_name, **payload}
+        if not self.assignment.send_temperature:
+            del payload["temperature"]
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         self.last_usage = None  # a failed call must not leave the previous reply's counts behind
@@ -383,6 +402,8 @@ class OpenAIGenerator(_OpenAICompat):
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
                                     "use a larger context window, fewer chunks or, for a thinking model, reasoning_effort: none")
+            if reply["choices"][0].get("finish_reason") == "content_filter":
+                raise ProviderError(f"{self.assignment.describe()} stopped its reply: the provider's content filter blocked it")
             return dict(reply["choices"][0]["message"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc

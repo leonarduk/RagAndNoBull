@@ -8,6 +8,10 @@ providers:
   deepseek:
     base_url: https://api.deepseek.com
     api_key_env: DEEPSEEK_API_KEY    # required; set it in your shell
+  # azure:                         # Azure OpenAI; hosted, so local_only sources are never sent. Setup: docs/azure.md
+  #   api: azure
+  #   base_url: https://YOUR-RESOURCE.openai.azure.com/openai/v1
+  #   api_key_env: AZURE_OPENAI_API_KEY   # required; set it in your shell
   # llama-server:                  # for reranking: llama-server -m <model>.gguf --rerank --pooling rank --port 8081 -ub 2048
   #   base_url: http://127.0.0.1:8081/v1
   #   api_key_fallback: none
@@ -23,6 +27,7 @@ roles:                               # role -> provider profile and model; model
     provider: ollama
     model: qwen3.5:9b
     reasoning_effort: none   # this model can use up its context thinking and return nothing; remove for models that reject the setting
+  # generate: { provider: azure, model: YOUR-DEPLOYMENT, send_temperature: false }   # false for reasoning models, which reject it
   # rerank: { provider: llama-server, model: bge-reranker-v2-m3 }   # only used when search: rerank is set; must be local
   judge:    { provider: deepseek, model: deepseek-flash }  # model names change often: check the provider docs
 chunking:
