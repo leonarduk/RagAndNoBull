@@ -45,9 +45,11 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
 | Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-4) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 12 ms per question. `python -m app traces` shows why each was answered or refused |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default; (5) 5 passages instead of 10, no clear effect, 10 stays; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept; (7) a second check on each answer by the local model, two wordings, neither passed |
-| pgvector store, swap test (Week 2) | Not started |  |
+| Swap test on a second subject (Week 2) | Complete | `python-docs/`; `README.md`: one code change was needed, for the judge's wording |
+| pgvector store (Week 2) | Not started |  |
 | CI quality gate (Week 3) | Built | `evals/gate.py`; not yet run on GitHub |
-| Held-out run, write-up, demo (Week 3) | Not started |  |
+| README summary, write-up, skills map and video script (Week 3) | Complete | `README.md`, `docs/write-up.md`, `docs/demo-video.md` |
+| Held-out run and demo recording (Week 3) | Waiting for the owner | The held-out run comes after everything else is merged |
 
 ## Rules and design decisions
 
@@ -209,10 +211,10 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - **Done:** failure handling: empty retrieval, malformed documents, model errors, timeouts (`tests/test_failures.py`).
 - **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
-- README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
-- One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
-- A 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
-- A skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
+- **Done:** README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
+- **Done:** one-page write-up (`docs/write-up.md`): problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
+- **Script ready** (`docs/demo-video.md`), recording not done: a 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
+- **Done:** a skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
 
 ### Learning as we go (every piece of work from now on)
 

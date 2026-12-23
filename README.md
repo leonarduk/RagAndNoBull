@@ -2,7 +2,46 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** Retrieval and refusal baselines are below, with a first, provisional result for answer quality that no person has checked yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+Its first subject is travel rules for Spain and Portugal, from 15 public web pages. Questions are answered on a laptop with local models.
+
+## Results at a glance
+
+| Question | Result | 95% interval |
+| --- | --- | --- |
+| Does search find every passage an answer needs? (10 passages) | 28 of 29 | 83-99% |
+| Does it refuse what the sources can't answer? | 7 of 9 | 45-94% |
+| Does it wrongly refuse what they can? | 1 of 29 | 1-17% |
+| Are the answers right? **Provisional:** marked by a second model | 20 of 29 | 51-83% |
+| Is every claim backed by the sources? **Provisional:** as above | 20 of 30 | 49-81% |
+
+- **The weak spot is the answers, not the search.** The marking model also missed real mistakes: a second reading by Claude, an AI model, found 16 to 19 right, not 20. No person has checked either.
+- **These are the 38 questions used while building it,** so expect worse on new ones. Another 12 are held back and have not been run.
+- **Seven experiments, and none was kept:** no change was clearly better. [What was tried](#week-2-experiments).
+- **Speed:** about 3.5 seconds and 2,300 tokens per answer on a laptop graphics card, with no fee per question.
+
+The [one-page write-up](docs/write-up.md) tells the whole story. [Full results](#results) and [how to repeat them](#run-it-yourself) are below.
+
+## How it works
+
+```mermaid
+flowchart TD
+    subgraph prepare [Once per subject]
+        pages[Public web pages] --> text[Convert to text] --> chunks[Split into 800-character chunks] --> vectors[Turn each chunk into a vector] --> index[(Index)]
+    end
+    question([Question]) --> live{Needs live data?}
+    live -- yes --> refuse([Refuse, and say where to look])
+    live -- no --> search[Find the 10 closest chunks]
+    index --> search
+    search --> close{Close enough?}
+    close -- no --> uncovered([Not covered])
+    close -- yes --> model[Local model writes an answer from those chunks]
+    model -- it finds no answer in them --> uncovered
+    model --> cited{Cites chunks it was given?}
+    cited -- no --> rejected([Reject the answer])
+    cited -- yes --> answer([Answer with sources and dates])
+```
+
+Each subject is a folder of settings, sources and test questions. A [second subject](#second-subject-first-run-before-any-fix-23-december-2026) tests that: it needed one code change, now made. The [wiki](https://github.com/leonarduk/RagAndNoBull/wiki) explains each step in plain language.
 
 ## What it is meant to do
 
@@ -23,6 +62,31 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 2. Golden set, baseline numbers and a results table.
 3. Experiments: chunking, hybrid retrieval, reranking, top-k, refusal prompts. Each change measured and logged.
 4. CI quality gate on retrieval. Answer quality needs a model, so it is measured by hand-started runs.
+
+## Run it yourself
+
+**Check the search in a minute, with no model or download.** You need Python 3.11 or later:
+
+```
+git clone https://github.com/leonarduk/RagAndNoBull
+cd RagAndNoBull
+pip install -e '.[test]'
+python -m evals.gate travel
+pytest
+```
+
+**Ask questions.** Install [Ollama](https://ollama.com), which runs models on your computer. The answer model needs about 6 GB of graphics memory; without that it is slow.
+
+```
+ollama pull nomic-embed-text
+ollama pull qwen3.5:9b
+cp config.example.yaml config.yaml
+python -m app fetch travel
+python -m app ingest travel
+python -m app ask travel "How long must my passport be valid to enter Portugal?"
+```
+
+**Repeat the results.** `python -m evals travel` scores the search and `python -m evals travel refusal` the refusals. Both stop if your downloads differ from the snapshot the published numbers used. The pages do change, so expect that: run `python -m app snapshot travel` to record your own, and treat your scores as a new baseline. Only the check in the first block repeats exactly.
 
 ## Ask over HTTP
 
@@ -92,6 +156,26 @@ It shows what it understood and waits for your yes. Then a local model chooses w
 - **Does it catch anything?** Turning on hybrid search drops k=5 to 16 of 23, and the check fails and names the four questions.
 - **What it leaves out:** answers, refusals, and the Renfe and Wikivoyage pages. With fewer pages to confuse search, its scores are not comparable with the full results below.
 - **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build never lowers the minimum.
+
+## Skills map
+
+What is built, where the code is, and the evidence for it.
+
+| Skill | Code | Evidence | Explained |
+| --- | --- | --- | --- |
+| Turning web pages into searchable text | [documents.py](app/documents.py), [chunking.py](app/chunking.py) | [Experiment 2](#week-2-experiments): four chunk sizes compared | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
+| Vector search, written by hand | [store.py](app/store.py), [rag.py](app/rag.py) | 28/29 at k=10 | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
+| Keyword search and rank fusion | [keywords.py](app/keywords.py) | Experiment 3: no clear effect, off | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
+| Reranking | [rag.py](app/rag.py) | Experiment 4: no clear effect, off | [Reranking](https://github.com/leonarduk/RagAndNoBull/wiki/Reranking) |
+| Answers with checked citations | [answer.py](app/answer.py) | 20/29 right, provisional | [Cited answers](https://github.com/leonarduk/RagAndNoBull/wiki/Cited-answers) |
+| Refusing | [live_data.py](app/live_data.py), [answer.py](app/answer.py) | 7/9 refused, 1/29 wrongly | [Refusals](https://github.com/leonarduk/RagAndNoBull/wiki/Refusals) |
+| Measuring retrieval | [retrieval.py](evals/retrieval.py), [compare.py](evals/compare.py) | Counts, intervals and paired tests | [Retrieval eval](https://github.com/leonarduk/RagAndNoBull/wiki/Retrieval-eval) |
+| Using a model as a judge, and its limits | [answers.py](evals/answers.py) | It missed four contradictions | [Answer eval](https://github.com/leonarduk/RagAndNoBull/wiki/Answer-eval) |
+| Quality gate in CI | [gate.py](evals/gate.py) | [Fails on a worse search setting](#the-retrieval-check-in-ci) | |
+| Tools for AI assistants (MCP) | [mcp_server.py](app/mcp_server.py) | [test_mcp_server.py](tests/test_mcp_server.py) | [Live lookups](https://github.com/leonarduk/RagAndNoBull/wiki/Live-lookups) |
+| An agent that needs approval | [agent_run.py](app/agent_run.py), [approval.py](app/approval.py) | [15 invented trips](docs/agent-design.md#testing): 0 of 5 planted instructions got through | [Trip agent](https://github.com/leonarduk/RagAndNoBull/wiki/Trip-agent) |
+| Tracing without storing private text | [trace.py](app/trace.py) | [test_trace_commands.py](tests/test_trace_commands.py) looks for private text after every outcome | [Tracing](https://github.com/leonarduk/RagAndNoBull/wiki/Tracing) |
+| Keeping restricted text away from hosted models | [sources.py](app/sources.py), [providers.py](app/providers.py) | [test_local_only.py](tests/test_local_only.py) | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
 
 ## Decisions
 
