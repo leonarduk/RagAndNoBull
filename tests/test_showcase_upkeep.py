@@ -51,6 +51,7 @@ def test_a_quality_drop_made_on_purpose_raises_the_alert(run, capsys):
     code, health = run("check", ["NOT_COVERED"])  # a model that refuses everything
     assert code == 2 and not health["ok"]
     assert "right outcome, answer or refuse: 1 of 3, from 3. Worse: Q1, Q4. Better: none" in capsys.readouterr().err
+    assert releases.current(run.root, "demo").read("scores.json")["outcomes"]["count"] == 1  # the page shows the latest
 
 
 def test_a_check_that_cannot_finish_is_an_alert_too(run, capsys):
@@ -71,6 +72,17 @@ def test_a_refresh_uses_the_new_pages_and_says_which_text_changed(run):
     pages = {"luggage": b"\n\n".join(reversed(PAGES["luggage"].split(b"\n\n"))), "wiki": b"Trains in the south are now on time."}
     code, health = run("refresh", (ANSWER,), pages)
     assert code == 0 and in_use(run) != before and any(note.endswith("answers that use it: wiki (2 lines)") for note in health["notes"])
+
+
+def test_a_source_that_was_taken_out_is_named_too(run):
+    sources = run.corpus / "sources.yaml"
+    sources.write_text("\n".join(line for line in sources.read_text(encoding="utf-8").splitlines() if "id: wiki" not in line), encoding="utf-8")
+    code, health = run("refresh")
+    assert code == 0 and "wiki (1 line)" in health["notes"][0]
+
+
+def test_only_a_web_address_can_be_watched():
+    assert "not a web address" in watch("file:///etc/passwd", 8)[0]
 
 
 def test_a_refresh_that_tests_only_search_reports_but_does_not_switch(run):

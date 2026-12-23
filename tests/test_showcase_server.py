@@ -108,6 +108,9 @@ def test_when_the_trace_cannot_be_read_the_answer_still_comes(start, monkeypatch
     monkeypatch.setattr(server.service.traces, "read", lambda trace_id: {**read(trace_id), "ms": None})  # damaged
     status, body, _ = call(server, "How many suitcases?")
     assert status == 200 and body["answer"] and body["evidence"] is None and "TypeError" in capfd.readouterr().err
+    monkeypatch.setattr(server.service.traces, "read", lambda trace_id: {**read(trace_id), "steps": ["damaged"]})
+    status, body, _ = call(server, "How many suitcases?")
+    assert status == 200 and body["answer"] and body["evidence"] is None
     server.service.traces.path = tmp = server.service.root / "current.json"  # not a database
     monkeypatch.undo()
     assert call(server, "How many suitcases?")[1]["evidence"] is None and tmp.exists()
