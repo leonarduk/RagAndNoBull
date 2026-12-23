@@ -177,7 +177,7 @@ def _notice(entries: Sequence[SourceEntry], folder: Path) -> str:
     lines = ["# Text in this folder", "",
              "The `.txt` files are public pages converted to plain text, for the retrieval check in CI. Layout, images and links "
              "were removed and nothing else was changed. They are not covered by this repository's licence: each keeps its own, "
-             "listed here. The publishers do not endorse this project, and the live pages may have changed since."]
+             "listed here. Each publisher holds the copyright in its page and does not endorse this project, and the live pages may have changed since."]
     lines += [line for name, text in LICENCE_LINKS.items() if any(e.licence == name for e in entries) for line in ("", text)]
     lines += ["", "| File | Page | Publisher | Licence | Retrieved |", "|---|---|---|---|---|"]
     for entry in entries:
