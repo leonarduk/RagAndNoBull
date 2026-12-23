@@ -96,6 +96,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
 | `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
 | `app/agent_run.py`, `app/agent.py`, `app/form.py`, `app/report.py` | `python -m app agent <corpus> <request>`: confirms a trip, lets the model choose lookups, adds missed ones and builds the report |
+| `app/audit.py` | The audit trail: a file a year in `data/<corpus>/audit/` that can only be added to, each record holding a checksum of the one before |
 | `app/approval.py` | The gate: shows an action, asks, and does only that after a yes |
 | `app/agent_settings.py`, `travel/agent.yaml` | The agent's form and checklist for each corpus |
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |

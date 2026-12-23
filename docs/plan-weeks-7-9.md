@@ -118,6 +118,8 @@ Four choices the plan left open:
 
 ### Week 9: audit trail
 
+**Task 9 is built**, in `app/audit.py`, one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule.
+
 9. **Audit store.** A separate file that can only be added to, with a command to verify it.
    *Done when:* tests show that editing, deleting or reordering a record is refused or detected.
 10. **Record the agent's actions.** `Gate.request` writes the proposal, the answer and the start before it calls `perform`, and the result after. This cannot be done in `app/agent_run.py`, which only sees the outcome.
