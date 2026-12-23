@@ -1,6 +1,7 @@
 """Things that go wrong outside our code must end in a clear message or a refusal, never a stack trace or a made-up answer."""
 import json
 import socket
+import sqlite3
 import threading
 
 import pytest
@@ -11,7 +12,7 @@ from app.ingest import IngestError, ingest_source
 from app.providers import (FakeGenerator, HashEmbedder, OpenAIEmbedder, OpenAIGenerator, ProviderError, _urllib_transport,
                            parse_config)
 from app.sources import SourceEntry
-from app.store import NewChunk, SQLiteStore
+from app.store import NewChunk, SQLiteStore, StoreError
 
 ENTRY = SourceEntry("page", "Page", "https://example.test/p", "OGL")
 
@@ -131,6 +132,27 @@ def test_a_damaged_index_is_a_clear_error(corpus, tmp_path, capsys):
     index.write_bytes(b"this is not a database file" * 50)
     assert main(["search", str(corpus), "q", "--data-root", str(tmp_path / "data"), "--embedder", "hash"]) == 1
     assert "ingest" in capsys.readouterr().err
+
+
+def test_an_index_damaged_part_way_through_is_a_clear_error(corpus, tmp_path, capsys):
+    index, embedder = tmp_path / "data" / "demo" / "index-hash.sqlite", HashEmbedder()
+    store = SQLiteStore(index, embedder.index_name)
+    store.add_chunks([NewChunk("page", i, "text " * 300, embedder.embed_query("text")) for i in range(60)])
+    store.close()
+    whole = index.read_bytes()
+    index.write_bytes(whole[:12288] + b"\xff" * (len(whole) - 12288))  # it still opens, because the start of the file is sound
+    assert main(["search", str(corpus), "q", "--data-root", str(tmp_path / "data"), "--embedder", "hash"]) == 1
+    assert "damaged: delete it" in capsys.readouterr().err
+
+
+def test_a_locked_index_is_not_called_damaged(tmp_path):
+    store, other = SQLiteStore(tmp_path / "i.sqlite", "m"), sqlite3.connect(tmp_path / "i.sqlite")
+    store._db.execute("PRAGMA busy_timeout = 0")
+    other.execute("BEGIN EXCLUSIVE")
+    with pytest.raises(StoreError, match="locked.*no other program"):
+        store.count()
+    other.close()
+    store.close()
 
 
 def test_an_index_from_another_embedding_model_is_a_clear_error(corpus, tmp_path, capsys):
