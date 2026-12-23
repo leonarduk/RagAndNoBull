@@ -14,10 +14,12 @@ Its first subject is travel rules for Spain and Portugal, from 15 public web pag
 | Are the answers right? **Provisional:** marked by a second model | 20 of 29 | 51-83% |
 | Is every claim backed by the sources? **Provisional:** as above | 20 of 30 | 49-81% |
 
+The last two totals differ because 1 of the 29 was refused and 2 others were answered that should have been refused: 28 + 2 = 30.
+
 - **The weak spot is the answers, not the search.** The marking model also missed real mistakes: a second reading by Claude, an AI model, found 16 to 19 right, not 20. No person has checked either.
 - **These are the 38 questions used while building it,** so expect worse on new ones. Another 12 are held back and have not been run.
 - **Seven experiments, and none was kept:** no change was clearly better. [What was tried](#week-2-experiments).
-- **Speed:** about 3.5 seconds and 2,300 tokens per answer on a laptop graphics card, with no fee per question.
+- **Speed:** about 3.5 seconds and 2,300 tokens per answer on a laptop graphics card, with no fee per question. Only the second model that marks answers in the eval is paid.
 
 The [one-page write-up](docs/write-up.md) tells the whole story. [Full results](#results) and [how to repeat them](#run-it-yourself) are below.
 
