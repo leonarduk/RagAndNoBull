@@ -133,6 +133,14 @@ def test_a_damaged_index_is_a_clear_error(corpus, tmp_path, capsys):
     assert "ingest" in capsys.readouterr().err
 
 
+def test_an_index_from_another_embedding_model_is_a_clear_error(corpus, tmp_path, capsys):
+    index = tmp_path / "data" / "demo" / "index-hash.sqlite"
+    index.parent.mkdir(parents=True)
+    SQLiteStore(index, "another-model").close()
+    assert main(["search", str(corpus), "q", "--data-root", str(tmp_path / "data"), "--embedder", "hash"]) == 1
+    assert "another-model" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("name", ["config.yaml", "settings.yaml", "sources.yaml"])
 def test_a_typing_mistake_in_a_yaml_file_is_a_clear_error(corpus, tmp_path, capsys, name):
     where = (tmp_path if name == "config.yaml" else corpus) / name
