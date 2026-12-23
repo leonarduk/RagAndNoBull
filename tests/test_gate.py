@@ -93,15 +93,32 @@ def test_a_new_build_does_not_lower_the_minimum(corpus, capsys):
     assert "minimum 3" in capsys.readouterr().out
 
 
-def test_a_new_build_raises_the_minimum_and_names_a_question_it_drops(corpus, capsys):
+def test_a_new_build_raises_the_minimum(corpus, capsys):
     run(corpus, "--build")
-    path, golden = corpus / "ci" / "gate.json", corpus / "golden.csv"
+    path = corpus / "ci" / "gate.json"
     path.write_text(path.read_text(encoding="utf-8").replace('"5": 2', '"5": 1'), encoding="utf-8")
     assert run(corpus, "--build") == 0
     assert "top 5: 2/2, minimum 2" in capsys.readouterr().out
+
+
+def test_a_new_build_drops_a_question_only_when_asked(corpus, capsys):
+    run(corpus, "--build")
+    path, golden = corpus / "ci" / "gate.json", corpus / "golden.csv"
+    # As if search already missed Q2, so that dropping it would not lower the count.
+    before = path.read_text(encoding="utf-8").replace('"5": 2', '"5": 1').replace('"10": 2', '"10": 1')
+    path.write_text(before, encoding="utf-8")
     golden.write_text(golden.read_text(encoding="utf-8").replace("luggage: Bicycles travel folded", "private: SECRET TEXT"), encoding="utf-8")
-    assert run(corpus, "--build") == 1  # the minimum stays at 2
-    assert "no longer checked after this build: Q2" in capsys.readouterr().out
+    assert run(corpus, "--build") == 1
+    assert "would stop checking Q2" in capsys.readouterr().err and path.read_text(encoding="utf-8") == before
+    assert run(corpus, "--build", "--drop-questions") == 0
+    assert run(corpus) == 0
+
+
+def test_a_page_with_a_damaged_meta_file_is_a_clear_error(corpus, capsys):
+    run(corpus, "--build")
+    (corpus / "ci" / "luggage.meta.json").write_text("{}", encoding="utf-8")
+    assert run(corpus) == 1
+    assert "no usable text for luggage" in capsys.readouterr().err
 
 
 def test_another_embedding_model_stops_the_check(corpus, monkeypatch, capsys):
