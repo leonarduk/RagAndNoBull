@@ -157,7 +157,7 @@ It shows what it understood and waits for your yes. Then a local model chooses w
 - **Today:** 20 of 23 questions at k=5 and 22 of 23 at k=10, which are also the minimums.
 - **Does it catch anything?** Turning on hybrid search drops k=5 to 16 of 23, and the check fails and names the four questions.
 - **What it leaves out:** answers, refusals, and the Renfe and Wikivoyage pages. With fewer pages to confuse search, its scores are not comparable with the full results below.
-- **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build never lowers the minimum.
+- **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build can raise the minimum but never lowers it.
 
 ## Skills map
 
