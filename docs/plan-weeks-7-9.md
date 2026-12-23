@@ -118,7 +118,7 @@ Four choices the plan left open:
 
 ### Week 9: audit trail
 
-**Task 9 is built**, in `app/audit.py`, one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule.
+**Tasks 9 and 10 are built**, in `app/audit.py` and the gate in `app/approval.py`. There is one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule. If the audit file cannot be written, the report is still shown, but not saved.
 
 9. **Audit store.** A separate file that can only be added to, with a command to verify it.
    *Done when:* tests show that editing, deleting or reordering a record is refused or detected.
@@ -312,8 +312,8 @@ What an audit trail needs from the agent, checked against the code:
 | --- | --- |
 | One place that every action passes through | Yes: `Gate.request` |
 | An approval tied to exactly what is performed | Yes: the gate performs the same frozen object it showed, and keeps no approvals, so no expiry time is needed |
-| A stable id for each action | No: add in task 10 |
-| A list of which details are safe to record | No: add to each action in task 10 |
+| A stable id for each action | Yes, since task 10 |
+| A list of which details are safe to record | Yes, since task 10: `safe_details` on each action |
 
 ## 8. Decisions for the owner
 
