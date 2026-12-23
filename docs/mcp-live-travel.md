@@ -1,6 +1,6 @@
 # Live travel lookups over MCP: research and design
 
-Status: built, 22 December 2026: `train_times`, `weather_forecast` and `ask_documents`. Not built: `train_status`. The owner chose Renfe's open timetable and the MCP Python SDK, and then asked for weather.
+Status: built, 22 December 2026: `train_times`, `weather_forecast` and `ask_documents`. `train_status` was added on 23 December 2026. The owner chose Renfe's open timetable and the MCP Python SDK, and then asked for weather.
 
 MCP (Model Context Protocol) is a standard way for an AI assistant to call tools in another program. The idea is a small server that looks up live travel information, because `ask` refuses live-data questions: stored pages cannot know tomorrow's trains.
 
@@ -12,11 +12,11 @@ Install the optional packages with `pip install -e '.[mcp]'`. Then set your assi
 python -m app mcp travel
 ```
 
-Train times and weather work straight away. `ask_documents` also needs the index and models that `ask` uses. The log goes to stderr, because stdout carries the protocol.
+Train times, delays and weather work straight away. `ask_documents` also needs the index and models that `ask` uses. The log goes to stderr, because stdout carries the protocol.
 
 ## Summary
 
-- **Trains use Renfe's open timetable data.** It is official, free, needs no key, is licensed CC BY 4.0 and is updated daily. Its live delay and cancellation feed could come next.
+- **Trains use Renfe's open timetable data.** It is official, free, needs no key, is licensed CC BY 4.0 and is updated daily. Its live feed adds today's delays and cancellations.
 - **Weather uses Open-Meteo.** It needs no key and covers both countries.
 - **There are no fares.** "What does tomorrow's Madrid to Seville train ticket cost?" stays refused. The server says which Renfe trains run tomorrow and when, and that it cannot give the price.
 - **No open source of Spanish rail fares was found.** The one documented self-service route found is All Aboard, a ticket seller's API. It needs an account, and its terms for price checks without bookings are unclear.
@@ -38,7 +38,7 @@ This is a reading of public terms, not legal advice.
 | Source | What it offers | Automated use and licence | Cost, key, limits |
 |---|---|---|---|
 | **Renfe Data, timetable** ([dataset](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia)) | High-speed, long and medium-distance timetable as one GTFS zip (about 0.6 MB), updated that day. Excludes commuter (Cercanías) and narrow-gauge (FEVE) trains | Yes. Dataset marked CC BY 4.0. The portal's [legal terms](https://data.renfe.com/legal) allow commercial and non-commercial reuse. Cite the source, give the last-update date, do not distort the data or imply Renfe's endorsement | Free, no key. Rate limit: not found. The portal's [robots.txt](https://data.renfe.com/robots.txt) asks for 10 seconds between requests |
-| **Renfe Data, live trip updates** ([dataset](https://data.renfe.com/dataset/horarios-viaje-alta-velocidad-larga-media-distancia)) | Delays, cancellations and skipped stops for the same trains, as JSON or protobuf, refreshed every 30 seconds | As above | Free, no key. Limit: not found. The response allows caching for 30 seconds |
+| **Renfe Data, live trip updates** ([dataset](https://data.renfe.com/dataset/horarios-viaje-alta-velocidad-larga-media-distancia)) | Delays, cancellations and skipped stops for the same trains, as JSON or protobuf, refreshed every 30 seconds. **Used by `train_status`** | Yes. Checked again on 23 December 2026: the dataset is marked CC BY 4.0, and the portal's legal terms are as above | Free, no key. Limit: not found. The response allows caching for 30 seconds |
 | **Renfe Data, commuter timetable** ([dataset](https://data.renfe.com/dataset/horarios-cercanias)) | Cercanías and Rodalies timetable, about 15 MB zipped and 284 MB unpacked ([Mobility Database](https://mobilitydatabase.org/feeds/gtfs/mdb-2653)) | As above | Free, no key |
 | **Spain's National Access Point (NAP)** ([licence](https://nap.transportes.gob.es/licencia-datos)) | Many operators' files, including [Ouigo's timetable](https://mobilitydatabase.org/feeds/gtfs/mdb-2785). An iryo timetable was not found | Yes. Reuse allowed. Show "Powered by MITRAMS" with a link, and keep the data up to date. If the original source has stricter terms, those apply | Free. [Account and key needed](https://mobilitydatabase.org/feeds/gtfs/mdb-2785) to download. No number given for limits, but abusive use can be blocked |
 | **CP, Portugal** (`publico.cp.pt/gtfs/gtfs.zip`) | Official timetable file, updated that day | **Unclear.** CP's entry on [Portugal's access point](https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/176) says "Sem licença - Sem contrato" (no licence, no contract). CP's website notice (`cp.pt/info/en/legal`) allows personal use only and bans reproduction without written permission | Free, no key. Limits: not found |
@@ -98,7 +98,7 @@ It is the only source found that is official, clearly licensed, free, key-free a
 |---|---|
 | Which Renfe trains run from Madrid to Seville tomorrow, and when? | **Yes**, from the timetable |
 | When is the last Renfe train on Friday? How long does it take? | **Yes** |
-| Is a train that is running today late or cancelled? | **Not yet.** Possible for today only, with `train_status` |
+| Is a train that is running today late or cancelled? | **Yes, for today only**, when Renfe has reported on it |
 | **What does tomorrow's Madrid to Seville ticket cost?** | **No.** No fares. Refuse the price, and offer the train times |
 | Are there seats left? | **No** |
 | What about iryo and Ouigo on the same route? | **No.** Each answer must say it covers Renfe only |
@@ -110,8 +110,11 @@ It is the only source found that is official, clearly licensed, free, key-free a
 - **The timetable really covers about a month.** The file lists dates up to 29 September 2027, but trains drop from about 1,500 a day on 24 January 2027 to 3 the next day. Trusting the file's dates would have meant saying "no trains" for February. So a day with less than a quarter of the busiest day's trains counts as "not published yet".
 - **Madrid to Seville was checked two ways.** The server and a separate script found the same 13 direct trains for 23 December 2026. **Still to do:** compare them by hand with Renfe's website, which its terms do not let a program read.
 - **File quirks.** Renfe pads every line with spaces and writes `8:30:00` without a leading zero. Some stops let passengers on but not off, and the reader respects that.
-- **The live feed was read once**, at 10:12 UTC. It held 212 updates, all for 21 or 22 December and 31 of them cancellations. So it says nothing about tomorrow.
-- **The live feed can contradict itself.** Five trains were listed as both cancelled and running; two of them (004381 and 004382) as 18 minutes late. `train_status` must report such a conflict, not pick a side.
+- **The live feed was first read on 22 December**, at 10:12 UTC. It held 212 updates, 31 of them cancellations.
+- **The live feed can contradict itself.** Five trains were listed as both cancelled and running; two of them (004381 and 004382) as 18 minutes late. `train_status` reports such a conflict and does not pick a side.
+- **The date in a trip id is not the travel date.** It is the first day of that trip's timetable period, and the ids change when Renfe publishes a new file each night. On 23 December, that day's timetable matched 204 of 205 updates, and the day before's matched 23. An earlier version of this page took those dates for travel dates.
+- **The feed's clock times look about an hour early** compared with the timetable plus the delay. Only the delay is used.
+- **`train_status` was run once against the live feed**, on 23 December at 20:49 UTC, with a day-old timetable. It noticed the mismatch, downloaded the new timetable, and gave delays for 2 of the 13 Madrid to Seville trains. The other 11 had no report. **Still to do:** compare a delay by hand with Renfe's website.
 
 ## Design
 
@@ -120,6 +123,7 @@ It is the only source found that is official, clearly licensed, free, key-free a
 ```
 AI assistant  <-- MCP over stdio -->  MCP server (thin)
                                         |-- train_times      --> timetable reader --> Renfe open data
+                                        |-- train_status     --> live feed + timetable -> Renfe open data
                                         |-- weather_forecast --> forecast reader  --> Open-Meteo
                                         |-- ask_documents    --> existing answer code (unchanged)
 ```
@@ -135,11 +139,26 @@ AI assistant  <-- MCP over stdio -->  MCP server (thin)
 | `train_times` | **Yes** | Scheduled direct trains between two places on one date |
 | `weather_forecast` | **Yes** | The forecast for one place in Spain or Portugal on one day |
 | `ask_documents` | **Yes** | Wraps the existing `ask`, keeping its citations and refusals. The assistant can combine a rule with a train time and still show which is which |
-| `train_status` | Later | Delays and cancellations today |
+| `train_status` | **Yes** | Delays and cancellations of today's direct trains |
 | `search` | **No, for now** | Returns raw page text, which skips the citation check and refusals, and would pass on Renfe web pages that have no reuse licence |
 | A fares tool | **No** | No source. A tool that always fails would invite the assistant to guess |
 
 **`train_times` input:** `origin`, `destination`, `date` (`YYYY-MM-DD`), and optional `after` (`HH:MM`). The assistant turns "tomorrow" into a date, and the result repeats the date so a mistake is visible. City names such as Madrid stand for their main stations, listed in `travel/live.yaml`, and each train shows the station it uses. If another name matches several stations, the tool returns the choices and does not guess.
+
+**`train_status` input:** the same as `train_times`, but `date` must be today. Asking for the date means that a question about Friday is refused, not answered with today's delays. Each train has a `state`:
+
+| `state` | Meaning |
+|---|---|
+| `running` | Running, with the latest `delay_minutes`. 0 or less is on time or early |
+| `cancelled` | Cancelled |
+| `not_stopping_here` | Running, but not stopping at one of the two stations |
+| `unclear` | The reports disagree, or say something the code does not know |
+| `no_report` | Nothing reported. **This does not mean on time**: the train may not have left, or may have arrived |
+
+- **It checks that the feed fits the timetable.** If fewer than 80% of the feed's trips are in the timetable, it downloads a newer one. If that does not fit either, the lookup fails. Otherwise a mismatch would look like "no delays".
+- **It does not answer around midnight** (22:00 to 02:00 UTC). A cancellation has no date in the feed, so just after midnight it could be yesterday's.
+- **A feed more than 10 minutes old fails the lookup.**
+- **The trip agent does not use it.** Its report is for planning a trip, often on another day.
 
 **`weather_forecast` input:** `place` and `date`. The result names the region and country, so a mix-up between places is visible. The place name is sent to Open-Meteo.
 
@@ -168,7 +187,7 @@ AI assistant  <-- MCP over stdio -->  MCP server (thin)
 }
 ```
 
-There are two times because the timetable file is kept locally and reused for up to 24 hours: `fetched_at` is the download and `looked_up_at` is the question. If a newer file cannot be fetched after 24 hours, the lookup fails rather than using the old one. Forecasts are reused for 30 minutes.
+There are two times because the timetable file is kept locally and reused for up to 24 hours: `fetched_at` is the download and `looked_up_at` is the question. If a newer file cannot be fetched after 24 hours, the lookup fails rather than using the old one. Forecasts are reused for 30 minutes, and the live feed for 30 seconds.
 
 `ask_documents` returns what `POST /ask` returns today, plus `"kind": "stored_documents"` and without the quotes from each page. Many assistants run on hosted models, and Renfe's website does not allow its text to be reused. The answer itself, in the model's own words, is still passed on. Its sources have a `retrieved_on` date. The two kinds of evidence are never merged into one result.
 
@@ -177,9 +196,10 @@ There are two times because the timetable file is kept locally and reused for up
 | Case | `status` | What the assistant gets |
 |---|---|---|
 | Date outside the file, or no direct train | `not_found` | Which of the two it was. Never "there are no trains" |
+| Delays for another day, or asked around midnight | `not_found` | Which of the two it was |
 | Station or place unknown, or station ambiguous | `need_station`, `need_place` | The matching station names, if any |
 | A date or place that is not valid | `invalid_request` | What to correct |
-| Source down, slow, changed format or too old | `lookup_failed` | Today's refusal message from `travel/settings.yaml`, and MCP's error flag (`isError`) |
+| Source down, slow, changed format or too old, or a feed that does not fit the timetable | `lookup_failed` | Today's refusal message from `travel/settings.yaml`, and MCP's error flag (`isError`) |
 | A price or seat question | n/a | `not_included`, the tool description and `ask_documents` all say prices are not available |
 
 `not_found` and the "need" results are correct results, not errors, in line with the existing choice that refusals return HTTP 200. The MCP specification lists API failures as [tool errors](https://modelcontextprotocol.io/specification/2026-07-28/server/tools), and invalid input too, so only `lookup_failed` and `invalid_request` set the flag. `ask_documents` sets it when the index or models are not available. A failed lookup never falls back to stored documents or to an estimate.
@@ -236,7 +256,7 @@ None is used today.
 ### Possible next steps
 
 1. Compare one day's Madrid to Seville trains with Renfe's website by hand.
-2. `train_status`: today's delays and cancellations.
+2. Compare one of today's delays with Renfe's website by hand.
 3. Official weather warnings from AEMET and IPMA.
 
 ## Decisions still open
