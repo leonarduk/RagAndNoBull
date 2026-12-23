@@ -36,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("build", help="make a release from the downloaded sources that may be shown, and use it")
     build.add_argument("--downloads", default="data", help="where 'python -m app fetch' put the pages (default data)")
-    build.add_argument("--download", action="store_true", help="download the pages now instead, and only those that may be shown: for a new server")
+    build.add_argument("--fetch", action="store_true", help="download the pages now instead, and only those that may be shown: for a new server")
     score = sub.add_parser("score", help="run the free evals on the release in use, for the page to show")
     score.add_argument("--search-only", action="store_true", help="skip the questions that need the answer model")
     serve = sub.add_parser("serve", help="serve the page")
@@ -119,7 +119,7 @@ def _start_models(config: Config, root: Path, needed: tuple[str, ...]) -> tuple[
 
 
 def _build(corpus: Path, root: Path, config: Config, models: Models, args, opener: Opener | None) -> int:
-    pages = upkeep.download(opener) if args.download else releases.copy_pages(corpus_raw_dir(corpus, args.downloads))
+    pages = upkeep.download(opener) if args.fetch else releases.copy_pages(corpus_raw_dir(corpus, args.downloads))
     release = releases.build(corpus, root, config, models.embedder, pages)
     releases.use(root, release)
     _describe(release)
