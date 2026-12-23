@@ -51,13 +51,13 @@ def answer_json(answer: Answer) -> dict:
     }
 
 
-class _RequestError(Exception):
-    def __init__(self, status: int, message: str):
+class RequestError(Exception):
+    def __init__(self, status: int, message: str, headers: dict | None = None):
         super().__init__(message)
-        self.status = status
+        self.status, self.headers = status, headers
 
 
-class _Handler(BaseHTTPRequestHandler):
+class AskHandler(BaseHTTPRequestHandler):
     server: "AskServer"
     timeout = 10  # seconds to wait for a slow client; does not limit how long the model takes
 
@@ -70,49 +70,64 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             question = self._question()
-        except _RequestError as exc:
-            self._send(exc.status, {"error": str(exc)})
+            self._admit()
+        except RequestError as exc:
+            self._send(exc.status, {"error": str(exc)}, exc.headers)
             return
         try:
             with self.server.one_at_a_time:
                 answer = self.server.ask(question)
-                body = {**answer_json(answer), "trace_id": answer.trace_id or None}
+                body = self.server.reply(answer)
         except (ConfigError, ProviderError, RetrievalError, StoreModelMismatch) as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            self._log_failure(exc)
             self._send(503, {"error": "cannot answer now: the server's log has the reason"})
-        except Exception:
-            traceback.print_exc()
+        except Exception as exc:
+            self._log_failure(exc, unexpected=True)
             self._send(500, {"error": "unexpected error: the server's log has the reason"})
         else:
             self._send(200, body)
 
+    def _admit(self) -> None:
+        """Raise RequestError to turn a valid question away. The public page does; this one has no limits."""
+
+    def _log_failure(self, exc: Exception, unexpected: bool = False) -> None:
+        if unexpected:
+            traceback.print_exc()
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+
+    def _check_host(self) -> None:
+        if self.headers.get("Host", "").rsplit(":", 1)[0].lower() not in self.server.hosts:
+            raise RequestError(403, "this server only answers requests addressed to it by name")
+
     def _question(self) -> str:
-        if self.headers.get("Host", "").rsplit(":", 1)[0].lower() not in (HOST, "localhost"):
-            raise _RequestError(403, "this server only answers requests addressed to this computer")
+        self._check_host()
         if self.path != "/ask":
-            raise _RequestError(404, "not found: the only address is POST /ask")
+            raise RequestError(404, "not found: the only address is POST /ask")
         if self.headers.get_content_type() != "application/json":
-            raise _RequestError(415, "send the question as application/json")
+            raise RequestError(415, "send the question as application/json")
         length = self.headers.get("Content-Length", "")
         if not (length.isascii() and length.isdigit()):
-            raise _RequestError(411, "a Content-Length header is required")
+            raise RequestError(411, "a Content-Length header is required")
         if len(length) > 9 or int(length) > MAX_BODY:
-            raise _RequestError(413, f"the request is larger than {MAX_BODY} bytes")
+            raise RequestError(413, f"the request is larger than {MAX_BODY} bytes")
         try:
             data = json.loads(self.rfile.read(int(length)))
         except (ValueError, RecursionError):
-            raise _RequestError(400, "the request is not valid JSON") from None
+            raise RequestError(400, "the request is not valid JSON") from None
         question = data.get("question") if isinstance(data, dict) else None
         if not isinstance(question, str) or not question.strip():
-            raise _RequestError(400, 'send {"question": "..."} with a question in it')
-        if len(question) > MAX_QUESTION:
-            raise _RequestError(400, f"the question is longer than {MAX_QUESTION} characters")
+            raise RequestError(400, 'send {"question": "..."} with a question in it')
+        if len(question) > self.server.max_question:
+            raise RequestError(400, f"the question is longer than {self.server.max_question} characters")
         return question
 
     def _send(self, status: int, body: dict, headers: dict | None = None) -> None:
-        data = json.dumps(body).encode("utf-8")
+        self._send_bytes(status, json.dumps(body).encode("utf-8"), "application/json", headers)
+
+    def _send_bytes(self, status: int, data: bytes, kind: str, headers: dict | None = None) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         for name, value in (headers or {}).items():
             self.send_header(name, value)
@@ -123,8 +138,14 @@ class _Handler(BaseHTTPRequestHandler):
 class AskServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"  # on Windows this would let two servers share a port
 
-    def __init__(self, ask: Callable[[str], Answer], port: int):
+    hosts: tuple[str, ...] = (HOST, "localhost")  # the names a request may be addressed to
+    max_question = MAX_QUESTION
+
+    def __init__(self, ask: Callable[[str], Answer], port: int, host: str = HOST, handler: type[AskHandler] = AskHandler):
         """ask is called from a different thread each time, but never twice at once. Port 0 picks a free port."""
         self.ask = ask
         self.one_at_a_time = threading.Lock()  # a local model answers one question at a time anyway
-        super().__init__((HOST, port), _Handler)
+        super().__init__((host, port), handler)
+
+    def reply(self, answer: Answer) -> dict:
+        return {**answer_json(answer), "trace_id": answer.trace_id or None}
