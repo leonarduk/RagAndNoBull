@@ -73,7 +73,10 @@ class TraceError(Exception):
 
 
 class TraceStore(SpanExporter):
-    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days."""
+    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days.
+
+    The file is only open while something is read or saved, so there is nothing to close. It is made when the first trace is saved.
+    """
 
     def __init__(self, path: str | Path, keep_days: int = 30, now: Callable[[], int] = time.time_ns, timeout: float = 2):
         """timeout is how many seconds to wait while another process is writing."""
