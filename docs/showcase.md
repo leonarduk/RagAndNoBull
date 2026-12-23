@@ -59,6 +59,42 @@ The page stays closed until the next month (UTC) or until the cap is raised. Set
 
 **What it does not cover:** the cost of the server itself, and prices that are wrong in `config.yaml`. So use prepaid credit with automatic top-up turned off as well. That is a second limit, held by the provider.
 
+## Keeping it healthy
+
+| Command | What it does | Finds |
+| --- | --- | --- |
+| `python -m showcase refresh travel` | Downloads the sources, builds a new release beside the one in use, tests it, and switches to it if it is no worse | Pages that changed, moved or broke |
+| `python -m showcase check travel` | Runs the free evals again on the release in use | Changes in the models, the settings or the code |
+| `python -m showcase watch <address>` | Asks an online page how its last check went | A bad check, a page that is down, and checks that stopped running |
+
+Each compares every question with `travel/showcase-baseline.json`, set with `python -m showcase baseline travel` after `score`. Set a new baseline on purpose only, never to silence an alert.
+
+**An alert is raised when:**
+
+- at least 2 more questions got worse than better in search, or 3 in answering or refusing (`alert_when_worse_by` in `travel/showcase.yaml`)
+- a golden passage is no longer on its page, or a page could not be downloaded
+- the run could not finish for any other reason. A check that did not run says nothing about quality
+
+A smaller drop is printed as a note. These levels are an early warning, not proof: a clear effect takes six questions changing in the same direction (see the README's experiments).
+
+After an alert, the command ends with exit code 2, writes the details to `health.json`, and the page tells visitors that a problem was found. After a bad refresh the page keeps its earlier sources, with their earlier dates.
+
+**After a refresh, read the pages it names.** The run checks that each golden passage is still there. It cannot tell that a new sentence elsewhere on the page changes the right answer.
+
+### Tried on purpose (23 December 2026)
+
+| Change | Result | Alert |
+| --- | --- | --- |
+| None: `check` on the same release | Same as the baseline | No |
+| None: `refresh` with the live pages | 30 of 34 right outcomes, from 31 (Q14). Only the dates changed on two pages | No, a note |
+| Chunks of 200 characters, not 800 | Search found everything for 7 of 25 questions, from 24 | Yes, and not put on the page |
+| Relevance cut-off of 0.80, not 0.65 | 19 of 34 right outcomes, from 31 | Yes |
+
+### Schedules: switched off
+
+- **On GitHub:** `.github/workflows/showcase-upkeep.yml` downloads the sources, tests search and watches the online page. Remove the `#` from its `schedule` lines to turn it on. A failed run sends an email. It has not been run on GitHub yet.
+- **On the server:** the full `refresh` needs the answer model, so run it where the page is. A weekly cron line would be `40 5 * * 1  cd /app && python -m showcase refresh travel`. With a paid model each run asks up to 34 questions, and that counts towards the spending cap.
+
 ## Privacy
 
 - **Not saved:** questions, answers and network addresses, including in the logs. A failure is logged only by its kind.
