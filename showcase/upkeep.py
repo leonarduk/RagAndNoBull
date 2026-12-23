@@ -69,7 +69,7 @@ def check(corpus_dir: Path, root: Path, page: Page, models: Models, search_only:
     """Run the evals again on the release in use. This finds changes in the models and the code, not in the sources."""
     baseline, release = read_baseline(corpus_dir), releases.current(root, corpus_dir.name)
     scores = measure(release, models, search_only)
-    if not search_only:
+    if not search_only:  # also when they are worse: the page says that it shows the latest results
         release.write("scores.json", scores)
     return compare(baseline, scores, page.alert_when_worse_by)
 
@@ -112,7 +112,7 @@ def changed_sources(root: Path, new: Release) -> list[str]:
         old = releases.current(root, new.corpus)
     except ReleaseError:
         return []
-    counts = {source: len(_lines(old, source) ^ _lines(new, source)) for source in _ids(new)}
+    counts = {source: len(_lines(old, source) ^ _lines(new, source)) for source in dict.fromkeys(_ids(new) + _ids(old))}
     return [f"{source} ({count} line{'' if count == 1 else 's'})" for source, count in counts.items() if count]
 
 
@@ -137,6 +137,8 @@ def record(root: Path, kind: str, problems: list[str], notes: list[str], now: dt
 def watch(url: str, days: int, opener: Opener | None = None, now: dt.datetime | None = None) -> list[str]:
     """Ask the page itself, from somewhere else. This also notices a page that is down, or checks that stopped running."""
     now = now or dt.datetime.now(dt.timezone.utc)
+    if not url.startswith(("https://", "http://")):
+        return [f"not a web address: {url}"]
     try:
         about = json.loads((opener or _urllib_opener)(url.rstrip("/") + "/about")[0])
         is_open = about["open"]

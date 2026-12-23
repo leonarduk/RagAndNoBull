@@ -118,7 +118,7 @@ class Service:
         """A trace that cannot be saved or read must not cost the visitor the answer."""
         try:
             return explain(self.traces.read(answer.trace_id), answer.chunks, self._credit)
-        except (TraceError, KeyError) as exc:
+        except (TraceError, LookupError, TypeError, ValueError, AttributeError) as exc:
             print(f"warning: no explanation for this answer: {type(exc).__name__}", file=sys.stderr)
             return None
 

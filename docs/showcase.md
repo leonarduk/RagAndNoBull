@@ -77,7 +77,7 @@ Each compares every question with `travel/showcase-baseline.json`, set with `pyt
 
 A smaller drop is printed as a note. These levels are an early warning, not proof: a clear effect takes six questions changing in the same direction (see the README's experiments).
 
-After an alert, the command ends with exit code 2, writes the details to `health.json`, and the page tells visitors that a problem was found. After a bad refresh the page keeps its earlier sources, with their earlier dates.
+After an alert, the command ends with exit code 2, writes the details to `health.json`, and the page tells visitors that a problem was found. After `check`, the page also shows the new, worse scores. After a bad refresh the page keeps its earlier sources, with their earlier dates.
 
 **After a refresh, read the pages it names.** The run checks that each golden passage is still there. It cannot tell that a new sentence elsewhere on the page changes the right answer.
 
