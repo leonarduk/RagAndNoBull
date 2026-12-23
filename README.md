@@ -43,7 +43,7 @@ flowchart TD
     cited -- yes --> answer([Answer with sources and dates])
 ```
 
-Each subject is a folder of settings, sources and test questions. A [second subject](#second-subject-first-run-before-any-fix-23-december-2026) tests that: it needed one code change, now made. The [wiki](https://github.com/leonarduk/RagAndNoBull/wiki) explains each step in plain language.
+Each subject is a folder of settings, sources and test questions. A [second subject](#second-subject-first-run-before-any-fix-23-december-2026) tests that: running it needed one code change, and it showed two faults in how pages become text. All are fixed. The [wiki](https://github.com/leonarduk/RagAndNoBull/wiki) explains each step in plain language.
 
 ## What it is meant to do
 
