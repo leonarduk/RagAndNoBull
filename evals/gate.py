@@ -137,9 +137,11 @@ def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Pa
     keys = sorted(recorder.vectors)
     np.savez_compressed(folder / VECTORS, keys=np.array(keys), vectors=np.stack([recorder.vectors[k] for k in keys]).astype(np.float16))
     # The first minimum comes from the saved, rounded vectors, because those are what CI will use.
-    found = complete(score(corpus_dir, load_vectors(folder, model), config))
+    results = score(corpus_dir, load_vectors(folder, model), config)
+    found = complete(results)
     gate = {"embedding_model": model.index_name, "snapshot": manifest["snapshot"],
             "built_on": dt.datetime.now(dt.timezone.utc).date().isoformat(),
+            "questions": [r.id for r in results],
             "minimum": gate.get("minimum") or {k: len(ids) for k, ids in found.items()}, "found": found}
     _write(folder / GATE, json.dumps(gate, indent=2) + "\n")
 
@@ -158,7 +160,7 @@ def check(corpus_dir: Path, config: Config) -> tuple[list[str], bool]:
         raise EvalError(f"{folder / GATE} not found: run the check with --build")
     try:
         gate = json.loads((folder / GATE).read_text(encoding="utf-8"))
-        missing = {"embedding_model", "snapshot"} - set(gate) or {str(k) for k in CUT_OFFS} - (set(gate["minimum"]) & set(gate["found"]))
+        missing = {"embedding_model", "snapshot", "questions"} - set(gate) or {str(k) for k in CUT_OFFS} - (set(gate["minimum"]) & set(gate["found"]))
     except (ValueError, KeyError, TypeError) as exc:
         raise EvalError(f"{folder / GATE} is damaged: {exc!r}") from exc
     if missing:
@@ -168,6 +170,10 @@ def check(corpus_dir: Path, config: Config) -> tuple[list[str], bool]:
         raise EvalError(f"the saved vectors are from '{gate['embedding_model']}', not '{like.index_name}': run the check with --build")
     results = score(corpus_dir, load_vectors(folder, like), config)
     found, lines, passed = complete(results), [f"snapshot {gate['snapshot']}, {like.index_name}, {len(results)} questions"], True
+    dropped = set(gate["questions"]) - {r.id for r in results}
+    if dropped:  # a question that search already missed would otherwise vanish without lowering the count
+        passed = False
+        lines.append(f"FAILED  no longer checked: {', '.join('Q' + i for i in sorted(dropped, key=int))}. If that is intended, run the check with --build")
     for k, ids in found.items():
         minimum, before = gate["minimum"][k], gate["found"][k]
         good = len(ids) >= minimum
