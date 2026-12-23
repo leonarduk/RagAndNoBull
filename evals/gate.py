@@ -17,13 +17,13 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Collection, Sequence
 
 import numpy as np
 
 from app.documents import read_document
 from app.fetch import meta_path, read_meta
-from app.golden import GoldenError, parse_passages
+from app.golden import GoldenError, Passage, parse_passages
 from app.ingest import IngestError, ingest_source
 from app.providers import Config, ConfigError, Embedder, ProviderError, build_embedder, load_config
 from app.rag import RetrievalError
@@ -88,22 +88,29 @@ def committed_sources(corpus_dir: Path) -> list[SourceEntry]:
     return entries
 
 
+def checked_questions(corpus_dir: Path, committed: Collection[str]) -> list[tuple[dict, list[list[Passage]]]]:
+    """The verified questions whose passages are each on at least one committed page, with those passages."""
+    questions = []
+    for row in select_rows(corpus_dir, {"yes"}, include_unverified=False)[0]:
+        needed = [[p for p in alternatives if p.source_id in committed] for alternatives in parse_passages(row["expected_snippet"])]
+        if needed and all(needed):
+            questions.append((row, needed))
+    return questions
+
+
 def score(corpus_dir: Path, embedder: Embedder, config: Config) -> list[QuestionResult]:
     """Index the committed text in memory and run every development question it can answer."""
     folder, documents, store = corpus_dir / "ci", {}, SQLiteStore(":memory:", embedder.index_name)
     try:
         for entry in committed_sources(corpus_dir):
             meta = read_meta(folder, entry.id)
-            if meta is None:
-                raise EvalError(f"{folder} has no text for {entry.id}: run the check with --build")
+            if not isinstance(meta, dict) or "file" not in meta:
+                raise EvalError(f"{folder} has no usable text for {entry.id}: run the check with --build")
             ingest_source(entry, folder, store, embedder, config.chunk_size, config.chunk_overlap)
             documents[entry.id] = read_document(folder / meta["file"]).text
         results = []
-        for row in select_rows(corpus_dir, {"yes"}, include_unverified=False)[0]:
-            # A question counts only if every passage it needs is on at least one committed page.
-            needed = [[p for p in alternatives if p.source_id in documents] for alternatives in parse_passages(row["expected_snippet"])]
-            if needed and all(needed):
-                results.append(score_question(row, needed, documents, store, embedder, max(CUT_OFFS), config.hybrid))
+        for row, needed in checked_questions(corpus_dir, documents):
+            results.append(score_question(row, needed, documents, store, embedder, max(CUT_OFFS), config.hybrid))
         if not results:
             raise EvalError("no verified question can be answered from the committed text")
         return results
@@ -116,11 +123,16 @@ def complete(results: Sequence[QuestionResult]) -> dict[str, list[str]]:
     return {str(k): [r.id for r in results if r.recall(k) == 1] for k in CUT_OFFS}
 
 
-def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Path = "data") -> None:
-    """Write <corpus>/ci/ again from the downloads. The minimum can rise but not fall."""
+def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Path = "data",
+          drop_questions: bool = False) -> None:
+    """Write <corpus>/ci/ again from the downloads. The minimum can rise but not fall, and no question is dropped unless asked."""
     manifest = check_manifest(corpus_dir, data_root)
     entries, folder, raw_dir = committed_sources(corpus_dir), corpus_dir / "ci", corpus_raw_dir(corpus_dir, data_root)
     gate = json.loads((folder / GATE).read_text(encoding="utf-8")) if (folder / GATE).exists() else {}
+    dropped = set(gate.get("questions") or []) - {row["id"] for row, _ in checked_questions(corpus_dir, {e.id for e in entries})}
+    if dropped and not drop_questions:
+        raise EvalError(f"this build would stop checking {', '.join('Q' + i for i in sorted(dropped, key=int))}, which makes the check "
+                        "easier to pass. Nothing was written. If that is intended, add --drop-questions")
     folder.mkdir(exist_ok=True)
     wanted = {name for entry in entries for name in (f"{entry.id}.txt", meta_path(folder, entry.id).name)}
     for path in [*folder.glob("*.txt"), *folder.glob("*.meta.json")]:
@@ -142,9 +154,6 @@ def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Pa
     results = score(corpus_dir, load_vectors(folder, model), config)
     found = complete(results)
     old = gate.get("minimum") or {}
-    dropped = set(gate.get("questions") or []) - {r.id for r in results}
-    if dropped:
-        print(f"no longer checked after this build: {', '.join('Q' + i for i in sorted(dropped, key=int))}")
     gate = {"embedding_model": model.index_name, "snapshot": manifest["snapshot"],
             "built_on": dt.datetime.now(dt.timezone.utc).date().isoformat(),
             "questions": [r.id for r in results],
@@ -179,7 +188,7 @@ def check(corpus_dir: Path, config: Config) -> tuple[list[str], bool]:
     dropped = set(gate["questions"]) - {r.id for r in results}
     if dropped:  # a question that search already missed would otherwise vanish without lowering the count
         passed = False
-        lines.append(f"FAILED  no longer checked: {', '.join('Q' + i for i in sorted(dropped, key=int))}. If that is intended, run the check with --build")
+        lines.append(f"FAILED  no longer checked: {', '.join('Q' + i for i in sorted(dropped, key=int))}. If that is intended, add --build --drop-questions")
     for k, ids in found.items():
         minimum, before = gate["minimum"][k], gate["found"][k]
         good = len(ids) >= minimum
@@ -212,13 +221,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.gate", description="Check that search has not got worse.")
     parser.add_argument("corpus", type=Path, help="corpus folder with a ci folder, for example travel")
     parser.add_argument("--build", action="store_true", help="write the ci folder again; needs the downloads and the embedding model")
+    parser.add_argument("--drop-questions", action="store_true", help="with --build: accept that a question can no longer be checked")
     parser.add_argument("--config", default="config.example.yaml", help="default: config.example.yaml, which is what CI has")
     parser.add_argument("--data-root", default="data")
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
         if args.build:
-            build(args.corpus, config, build_embedder(config), args.data_root)
+            build(args.corpus, config, build_embedder(config), args.data_root, args.drop_questions)
         lines, passed = check(args.corpus, config)
     except (ConfigError, ProviderError, SnapshotError, GoldenError, IngestError, RetrievalError, SourceError, EvalError) as exc:
         print(f"error: {exc}", file=sys.stderr)
