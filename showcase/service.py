@@ -143,10 +143,11 @@ class Service:
     def _last_check(self) -> dict | None:
         """Only the date and the result: the details name golden questions and failures."""
         path = self.root / "health.json"
-        if not path.exists():
+        try:
+            found = json.loads(path.read_text(encoding="utf-8"))
+            return {"on": found["checked_at"], "ok": found["ok"]}
+        except (OSError, ValueError, KeyError):  # never checked, or damaged: "watch" raises an alert for both
             return None
-        found = json.loads(path.read_text(encoding="utf-8"))
-        return {"on": found["checked_at"], "ok": found["ok"]}
 
     def _privacy(self) -> str:
         hosted = sorted({client.assignment.profile.name for client in (self.models.embedder, self.models.generator) if is_hosted(client)})

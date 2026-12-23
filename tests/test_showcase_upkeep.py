@@ -108,6 +108,7 @@ def test_a_refresh_that_makes_things_worse_leaves_the_page_as_it_was(run, replie
     ({"open": True, "check": {"on": "2027-01-04T06:00:00+00:00", "ok": True}}, 20, ["16 days ago"]),
     ({"open": False, "check": {"on": "2027-01-04T06:00:00+00:00", "ok": True}}, 5, ["spending cap"]),
     ({"open": True, "check": None}, 5, ["never been checked"]),
+    ({"check": {"on": "2027-01-04T06:00:00+00:00", "ok": True}}, 5, ["did not say"]),
     ({"error": "the demo is not ready"}, 5, ["did not say"]),
     (None, 5, ["did not say"])])
 def test_watching_from_outside_notices_bad_old_and_missing_checks(page, days, expected):

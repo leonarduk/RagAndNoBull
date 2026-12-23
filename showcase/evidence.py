@@ -31,7 +31,7 @@ def explain(trace: dict | None, chunks: Sequence[RetrievedChunk], credit: Callab
 
 def track_record(status: str, scores: dict | None) -> str:
     """How often an outcome like this one was right in the latest tests."""
-    if not scores or "outcomes" not in scores:
+    if not scores or not {"outcomes", "refused_when_it_should", "refused_when_it_should_not"} <= scores.keys():
         return "Answering and refusing have not been tested on this set of pages yet."
     missed, wrong = scores["refused_when_it_should"], scores["refused_when_it_should_not"]
     if status == ANSWERED:
