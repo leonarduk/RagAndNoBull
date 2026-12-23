@@ -8,12 +8,12 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 
 - Answer questions from a small set of public documents, with numbered citations and the date each source was retrieved.
 - Say "not covered" when the sources do not support an answer, and decline questions that need live data (anything tied to a specific day, departure or current availability).
-- Come with an eval harness: a hand-written golden set, retrieval metrics (recall@k, MRR), answer checks (faithfulness, citation correctness) and refusal correctness, run in CI against a quality gate.
+- Come with an eval harness: a hand-written golden set, retrieval metrics (recall@k, MRR), answer checks (faithfulness, citation correctness) and refusal correctness. CI fails when retrieval gets worse.
 
 ## Rules for this repo
 
 - Public sources only. Each source is listed in the corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date.
-- Documents are not committed unless their licence allows redistribution; the repo holds URLs and a download script instead.
+- Documents are not committed unless their licence allows redistribution; the repo holds URLs and a download script instead. The one exception so far is the text of 11 official pages in [travel/ci](travel/ci/NOTICE.md), for the check in CI.
 - No personal data, private documents or API keys, ever.
 - The model layer sits behind a small provider interface, so local models, hosted APIs and cloud providers can be swapped by configuration.
 
@@ -22,7 +22,7 @@ A RAG service that cites its sources, refuses what they can't support, and measu
 1. Ingestion, chunking, storage, retrieval, cited answers and refusal layers.
 2. Golden set, baseline numbers and a results table.
 3. Experiments: chunking, hybrid retrieval, reranking, top-k, refusal prompts. Each change measured and logged.
-4. CI quality gate on retrieval and faithfulness.
+4. CI quality gate on retrieval. Answer quality needs a model, so it is measured by hand-started runs.
 
 ## Ask over HTTP
 
@@ -83,6 +83,15 @@ python -m app agent travel "Madrid to Seville tomorrow after 3pm, one UK passpor
 ```
 
 It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
+
+## The retrieval check in CI
+
+`python -m evals.gate travel` runs on every pull request, in about a second, with no model, key or download. It chunks, indexes and searches the 11 pages in `travel/ci`, using vectors saved from the real embedding model, and fails if fewer golden questions find every passage they need.
+
+- **Today:** 20 of 23 questions at k=5 and 22 of 23 at k=10, which are also the minimums.
+- **Does it catch anything?** Turning on hybrid search drops k=5 to 16 of 23, and the check fails and names the four questions.
+- **What it leaves out:** answers, refusals, and the Renfe and Wikivoyage pages. With fewer pages to confuse search, its scores are not comparable with the full results below.
+- **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build never lowers the minimum.
 
 ## Decisions
 
