@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+import uuid
 from dataclasses import replace
 from pathlib import Path
 from textwrap import shorten
@@ -27,8 +28,8 @@ from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifes
 from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, StoreModelMismatch
-from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
-from app.trace_text import NO_TEXT, guardrail_text, list_text, trace_text
+from app.trace import AGENT_RUN, MODEL, PROVIDER, QUESTION, TOOL_CALL, TraceError, TraceStore, Tracing
+from app.trace_text import NO_TEXT, guardrail_text, list_text, lookups_text, run_text, trace_text
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
 
@@ -75,7 +76,8 @@ def _parser() -> argparse.ArgumentParser:
     traces = sub.add_parser("traces", help="list recent questions, or show what happened to one and why",
                             description=f"List recent questions, or show what happened to one and why. {NO_TEXT}")
     traces.add_argument("corpus")
-    traces.add_argument("id", nargs="?", help="the id from the list, or its first characters")
+    traces.add_argument("id", nargs="?", help="the id from the list or of an agent run, or its first characters")
+    traces.add_argument("--lookups", action="store_true", help="list agent runs and tool calls from an assistant, instead of questions")
     traces.add_argument("--guardrails", action="store_true", help="count what each safety check decided, over all the traces kept")
     traces.add_argument("-n", type=_positive, default=20, help="how many to list (default 20)")
     traces.add_argument("--config", default="config.yaml")
@@ -199,18 +201,19 @@ def open_tracing(corpus: Path, args, config: Config | None = None) -> Tracing:
     return Tracing(store if on else None)
 
 
-def _trace_settings(corpus: Path, args, embedder: Embedder, generator: Generator, min_score: float | None, search: str) -> dict:
+def _trace_settings(corpus: Path, args, embedder: Embedder, generator: Generator, min_score: float | None, search: str,
+                    run_id: str | None) -> dict:
     """What every question's trace says about the setup. Settings that evals also save have the same names there."""
     settings, role = corpus / "settings.yaml", getattr(generator, "assignment", None)
-    return {"corpus": corpus.name, "entry": args.command, "k": args.k, "min_score": min_score, "search": search,
+    return {"corpus": corpus.name, "entry": args.command, "run_id": run_id, "k": args.k, "min_score": min_score, "search": search,
             "embedding_model": embedder.index_name, MODEL: generator.model_name, PROVIDER: role.profile.name if role else None,
             "reasoning_effort": role.reasoning_effort or None if role else None,
             "prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12],
             "settings_sha256": file_hash(settings) if settings.exists() else None}
 
 
-def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str], Answer]:
-    """Check the index and the models now, and return a function that answers one question.
+def build_ask(corpus: Path, args, generator: Generator | None, run_id: str | None = None) -> Callable[[str], Answer]:
+    """Check the index and the models now, and return a function that answers one question. run_id links the traces of one agent run.
 
     It opens the index for each question, because SQLite connections cannot be shared between the server's threads.
     """
@@ -225,7 +228,7 @@ def build_ask(corpus: Path, args, generator: Generator | None) -> Callable[[str]
         print(check_role(config.role("generate"), probe=True))
         generator = build_generator(config)
     tracing = open_tracing(corpus, args, config)
-    settings = _trace_settings(corpus, args, embedder, generator, min_score, describe_search(hybrid, reranker))
+    settings = _trace_settings(corpus, args, embedder, generator, min_score, describe_search(hybrid, reranker), run_id)
 
     def ask(question: str) -> Answer:
         with tracing.question(**settings, question_characters=len(question)) as trace:
@@ -259,14 +262,14 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
 
 
 def _mcp(corpus: Path, args, generator: Generator | None) -> int:
-    server = tool_server(corpus, args, generator)
-    open_tracing(corpus, args)  # deletes old traces now: the documents are only opened when the first question comes
+    tracing = open_tracing(corpus, args)  # deletes old traces now: the documents are only opened when the first question comes
+    server = tool_server(corpus, args, generator, tracing)
     server.run()
     return 0
 
 
-def tool_server(corpus: Path, args, generator: Generator | None):
-    """The MCP server with every tool this corpus has. The command and the agent both use it."""
+def tool_server(corpus: Path, args, generator: Generator | None, tracing: Tracing | None = None, run_id: str | None = None):
+    """The MCP server with every tool this corpus has. The command and the agent both use it. See build_server about tracing."""
     try:
         from app.mcp_server import build_server
     except ImportError as exc:
@@ -279,13 +282,14 @@ def tool_server(corpus: Path, args, generator: Generator | None):
 
     def open_documents() -> Callable[[str], Answer]:
         """Called on the first question, so train times work without the index and models."""
-        return build_ask(corpus, args, generator)
+        return build_ask(corpus, args, generator, run_id)
 
-    return build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None)
+    return build_server(trains, open_documents, Weather(weather_source, message) if weather_source else None, tracing)
 
 
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
-    server = tool_server(corpus, args, generator)  # first, because it says so when the optional packages are missing
+    run_id = uuid.uuid4().hex
+    server = tool_server(corpus, args, generator, run_id=run_id)  # first, because it says so when the optional packages are missing
     from app import agent_run
     tracing = open_tracing(corpus, args)
     if generator is None:
@@ -294,7 +298,7 @@ def _agent(corpus: Path, args, generator, ask: Ask) -> int:
             require_local(config.role(role))
         print(check_role(config.role("generate"), probe=True))
         generator = build_generator(config)
-    return agent_run.run(args.request, corpus, Path(args.data_root) / corpus.name, generator, server, ask, tracing=tracing)
+    return agent_run.run(args.request, corpus, Path(args.data_root) / corpus.name, generator, server, ask, tracing=tracing, run_id=run_id)
 
 
 def _ask(corpus: Path, args, generator: Generator | None) -> int:
@@ -348,18 +352,28 @@ def _traces(corpus: Path, args) -> int:
         print(guardrail_text(rows, held, total) if total else f"No traces for {corpus.name} yet, in {store.path}.")
         return 0
     if args.id:
-        found = store.find(args.id)
-        if len(found) > 1:
-            raise TraceError(f"{len(found)} traces begin with '{args.id}': give more of the id")
+        found, runs = store.find(args.id), store.find_runs(args.id)
+        if len(found) + len(runs) > 1:
+            raise TraceError(f"{len(found) + len(runs)} traces begin with '{args.id}': give more of the id")
+        if runs:
+            print(run_text(store.run(runs[0])))
+            return 0
         trace = store.read(found[0]) if found else None
-        if trace is None and not store.recent(1)[1]:
+        if trace is None and not store.recent(1, QUESTION, AGENT_RUN, TOOL_CALL)[1]:
             raise TraceError(f"there are no traces for {corpus.name} yet, in {store.path}")
         if trace is None:
             raise TraceError(f"no trace begins with '{args.id}'. It may have been deleted: traces are only kept for a set number of days")
         print(trace_text(trace))
         return 0
+    others = store.recent(1, AGENT_RUN, TOOL_CALL)[1]
+    if args.lookups:
+        traces, total = store.recent(args.n, AGENT_RUN, TOOL_CALL)
+        print(lookups_text(traces, total) if traces else f"No agent runs or tool calls for {corpus.name} yet, in {store.path}.")
+        return 0
     traces, total = store.recent(args.n)
     print(list_text(traces, total) if traces else f"No traces for {corpus.name} yet, in {store.path}. Each question you ask leaves one.")
+    if others:
+        print(f"\nNot listed: agent runs and tool calls ({others}). Add --lookups to see those instead.")
     return 0
 
 

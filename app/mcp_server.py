@@ -24,6 +24,7 @@ from app.live_data import LiveDataError
 from app.providers import ConfigError, ProviderError
 from app.rag import RetrievalError
 from app.store import StoreModelMismatch
+from app.trace import TOOL_CALL, Tracing, record_lookup
 from app.train_times import TrainTimes
 from app.weather import Weather
 
@@ -46,8 +47,21 @@ Not included, so say it is unavailable and do not infer it: {missing}."""
 
 
 def build_server(trains: TrainTimes, open_documents: Callable[[], Callable[[str], Answer]],
-                 weather: Weather | None = None) -> MCPServer:
-    """open_documents opens the index and the models. It is called on the first question, and again after a failure."""
+                 weather: Weather | None = None, tracing: Tracing | None = None) -> MCPServer:
+    """open_documents opens the index and the models. It is called on the first question, and again after a failure.
+
+    With tracing, each call leaves a trace of its own. Our agent does not use that: it traces its own lookups, and knows who chose them.
+    """
+    tracing = tracing or Tracing()
+
+    def recorded(tool: str, call: Callable[[], CallToolResult]) -> CallToolResult:
+        with tracing.question(about=TOOL_CALL, entry="mcp") as trace:
+            with trace.lookup(tool, "assistant") as step:
+                result = call()
+                record_lookup(step, result.structured_content)
+            trace.set(status="finished")
+        return result
+
     server = MCPServer("ragandnobull", instructions=INSTRUCTIONS)
     documents = _Documents(open_documents)
 
@@ -59,8 +73,7 @@ def build_server(trains: TrainTimes, open_documents: Callable[[], Callable[[str]
         date: Annotated[str, Field(description="Day of travel as YYYY-MM-DD. Work out words like 'tomorrow' first")],
         after: Annotated[str | None, Field(description="Only trains leaving at or after this local time, as HH:MM")] = None,
     ) -> CallToolResult:
-        result = trains.lookup(origin, destination, date, after)
-        return _result(result, failed=result["status"] in (LOOKUP_FAILED, INVALID))
+        return recorded("train_times", lambda: _live(trains.lookup(origin, destination, date, after)))
 
     if weather is not None:
         @server.tool(description=WEATHER.format(name=weather.source.name, missing="; ".join(weather.source.not_included)),
@@ -69,8 +82,7 @@ def build_server(trains: TrainTimes, open_documents: Callable[[], Callable[[str]
             place: Annotated[str, Field(description="Town or city name only, without the country")],
             date: Annotated[str, Field(description="Day as YYYY-MM-DD. Work out words like 'tomorrow' first")],
         ) -> CallToolResult:
-            result = weather.lookup(place, date)
-            return _result(result, failed=result["status"] in (LOOKUP_FAILED, INVALID))
+            return recorded("weather_forecast", lambda: _live(weather.lookup(place, date)))
 
     @server.tool(annotations=ToolAnnotations(title="Ask the stored documents", read_only_hint=True, open_world_hint=False))
     def ask_documents(
@@ -81,7 +93,7 @@ def build_server(trains: TrainTimes, open_documents: Callable[[], Callable[[str]
         Read "status" first. Only "answered" has an answer; show its numbered sources with their retrieval dates. The
         other statuses are refusals: pass on the message. It cannot give prices, availability or anything else that
         depends on a particular day."""
-        return documents.ask(question)
+        return recorded("ask_documents", lambda: documents.ask(question))
 
     return server
 
@@ -116,6 +128,10 @@ class _Documents:
     @staticmethod
     def _failed(message: str) -> CallToolResult:
         return _result({"kind": "stored_documents", "status": "failed", "message": message}, failed=True)
+
+
+def _live(result: dict) -> CallToolResult:
+    return _result(result, failed=result["status"] in (LOOKUP_FAILED, INVALID))
 
 
 def _result(data: dict, failed: bool = False) -> CallToolResult:

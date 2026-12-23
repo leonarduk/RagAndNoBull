@@ -9,7 +9,7 @@ from app.agent import MAX_LOOKUPS, MAX_TURNS, look_up
 from app.agent_settings import load_agent_settings
 from app.providers import FakeToolModel, ProviderError
 from app.report import build_report, report_path
-from app.trace import TraceStore, Tracing
+from app.trace import AGENT_RUN, TOOL, TraceStore, Tracing
 
 SETTINGS = load_agent_settings(Path("travel"))
 FORM = {"origin": "Alba", "destination": "Brisa", "date": "2030-01-11"}
@@ -70,6 +70,27 @@ def test_each_decision_on_the_models_choices_is_recorded_without_its_inputs(tmp_
         ("refused", "bad_inputs", "ask_documents"), ("refused", "bad_inputs", "ask_documents"), ("refused", "bad_inputs", "ask_documents"),
         ("refused", "not_in_form", "weather_forecast")]
     assert b"zz" not in store.path.read_bytes() and b"Alba" not in store.path.read_bytes()
+
+
+def test_a_found_a_failed_and_a_refused_lookup_are_all_steps(tmp_path):
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    async def call(name, inputs):
+        if name == "ask_documents":
+            raise ConnectionError("zzmessage")
+        return RESULTS[name] if name == "train_times" else {"status": "lookup_failed", "message": "zz"}
+
+    model = FakeToolModel([("train_times", FORM), ("weather_forecast", {"place": "zz", "date": "2030-01-11"}), ("zzname", {}),
+                           ("weather_forecast", {"place": "Brisa", "date": "2030-01-11"})])
+    with pytest.raises(ConnectionError), Tracing(store).question(about=AGENT_RUN) as trace:
+        asyncio.run(look_up({**FORM, "other": "a dog"}, SETTINGS, model, TOOLS, call, lambda *a, **b: None, trace))
+    steps = store.read(trace.id)["steps"]
+    assert [(step.get(TOOL), step["chosen_by"], step.get("outcome"), step.get("reason"), step["status"]) for step in steps] == [
+        ("train_times", "model", "found", None, "ok"), ("weather_forecast", "model", "refused", "not_in_form", "ok"),
+        (None, "model", "refused", "no_such_tool", "ok"), ("weather_forecast", "model", "lookup_failed", None, "ok"),
+        ("ask_documents", "checklist", None, None, "error")]
+    assert steps[0]["looked_up_at"] == SOURCE["looked_up_at"]
+    assert b"zz" not in store.path.read_bytes() and b"Brisa" not in store.path.read_bytes()
 
 
 def test_reaching_a_limit_is_recorded(tmp_path):

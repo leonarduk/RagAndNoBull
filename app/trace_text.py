@@ -9,7 +9,7 @@ from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
 from app.live_data import ALWAYS, EXCEPTION
-from app.trace import ALLOWED, CHECKS, ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, WARNED
+from app.trace import AGENT_RUN, ALLOWED, CHECKS, ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, TOOL, TOOL_CALL, WARNED
 
 _BAD_REPLY = {"empty_reply": "It was empty.", "no_citation": "It cited nothing.", "unknown_citation": "It cited a source it was not given."}
 NO_TEXT = "Traces never hold the question or the answer. Recognise one by its time, command and question length."
@@ -17,10 +17,50 @@ NO_TEXT = "Traces never hold the question or the answer. Recognise one by its ti
 
 def list_text(traces: Sequence[dict], total: int) -> str:
     """One line per trace, newest first."""
+    return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.", NO_TEXT, "", *_rows(traces)])
+
+
+def _rows(traces: Sequence[dict]) -> list[str]:
     rows = [("id", "time", "command", "length", "took", "outcome")]
     rows += [(trace["trace_id"][:8], _when(trace), trace.get("entry", "?"), str(trace.get("question_characters", "?")),
               _took(trace["ms"]), _outcome(trace)[0]) for trace in traces]
-    return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.", NO_TEXT, "", *table(rows)])
+    return table(rows)
+
+
+def lookups_text(traces: Sequence[dict], total: int) -> str:
+    """Agent runs and single tool calls, newest first."""
+    rows = [("id", "time", "what", "took", "lookups")]
+    rows += [(trace.get("run_id", trace["trace_id"])[:8], _when(trace), "agent run" if trace["about"] == AGENT_RUN else "tool call",
+              _took(trace["ms"]), ", ".join(f"{step.get(TOOL, 'unknown tool')} {_result(step)}" for step in trace["steps"])) for trace in traces]
+    return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.",
+                      "What was looked up is never saved, only which tool and how it went.", "", *table(rows)])
+
+
+def run_text(traces: Sequence[dict]) -> str:
+    """One agent run as a whole: its lookups, then the questions it asked the stored documents."""
+    lines = [f"Agent run {traces[0]['run_id']}", "What was looked up is never saved, only which tool and how it went."]
+    for trace in traces:
+        if trace.get("about") == AGENT_RUN:
+            lines += ["", f"Started {_when(trace)}, took {_took(trace['ms'])}, {_ended(trace)}", "", "Lookups", *_lookups(trace)]
+    questions = [trace for trace in traces if trace.get("about") != AGENT_RUN]
+    if questions:
+        lines += ["", "Questions it asked the stored documents. Add an id to see one.", *_rows(questions)]
+    return "\n".join(lines)
+
+
+def _ended(trace: dict) -> str:
+    return f"failed: {trace.get(ERROR_TYPE, 'unknown error')}" if trace.get("status") == ERROR else trace.get("status", "unknown")
+
+
+def _lookups(trace: dict) -> list[str]:
+    return table([(step.get(TOOL, "unknown tool"), f"chosen by the {step.get('chosen_by', '?')}", _took(step["ms"]), _result(step),
+                   f"looked up {_local(step['looked_up_at'])}" if "looked_up_at" in step else "") for step in trace["steps"]]) or ["  none"]
+
+
+def _result(step: dict) -> str:
+    if step["status"] == ERROR:
+        return f"failed: {step.get(ERROR_TYPE, 'unknown error')}"
+    return step.get("outcome", "?") + (f" ({step['reason']})" if "reason" in step else "")
 
 
 def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: int) -> str:
@@ -40,6 +80,10 @@ def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: 
 
 def trace_text(trace: dict) -> str:
     """One trace: the reason first, then the steps and the chunks."""
+    if trace.get("about") == AGENT_RUN and "run_id" in trace:
+        return run_text([trace])
+    if trace.get("about") in (AGENT_RUN, TOOL_CALL):
+        return "\n".join([f"Trace {trace['trace_id']}", f"Called {_when(trace)}, {_ended(trace)}", "", *_lookups(trace)])
     short, reason = _outcome(trace)
     lines = [f"Trace {trace['trace_id']}",
              f"Asked {_when(trace)} with '{trace.get('entry', '?')}', {trace.get('question_characters', '?')} characters, "
@@ -153,7 +197,11 @@ def _chunks(count: int) -> str:
 
 def _when(trace: dict) -> str:
     """In this computer's own time zone, which is how the person will remember it."""
-    return f"{datetime.fromisoformat(trace['started_at']).astimezone():%Y-%m-%d %H:%M:%S}"
+    return _local(trace["started_at"])
+
+
+def _local(time: str) -> str:
+    return f"{datetime.fromisoformat(time).astimezone():%Y-%m-%d %H:%M:%S}"
 
 
 def _took(ms: float) -> str:

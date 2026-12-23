@@ -31,12 +31,13 @@ ERROR = "error"  # the status of a question or step that raised an error
 # Names from OpenTelemetry's conventions where it has one, so other tools would recognise them. The rest are ours.
 PROVIDER, MODEL, ERROR_TYPE = "gen_ai.provider.name", "gen_ai.request.model", "error.type"
 INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens"
+TOOL = "gen_ai.tool.name"
 
 TRACE_FIELDS = frozenset({
     "corpus", "entry", "question_characters", "status", "k", "min_score", "search", "embedding_model", "reasoning_effort",
-    "prompt_sha256", "settings_sha256", "about", "golden_id", PROVIDER, MODEL, ERROR_TYPE,
+    "prompt_sha256", "settings_sha256", "about", "golden_id", "run_id", PROVIDER, MODEL, ERROR_TYPE,
 })
-STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE})
+STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE, TOOL, "chosen_by", "outcome", "reason", "looked_up_at"})
 GUARDRAIL_FIELDS = ("check", "decision", "reason", "phrase", "specific_time", "score", "cutoff", "sources", "tool")
 CHUNK_FIELDS = ("rank", "source_id", "start", "end", "content_sha256", "score", "cited")
 _CHUNK, _GUARDRAIL = "chunk", "guardrail"
@@ -46,7 +47,7 @@ ALLOWED, REFUSED, WARNED = "allowed", "refused", "warned"  # what a guardrail de
 # Every check that records a decision, in the order they run. The report uses it to name the ones that never ran.
 CHECKS = ("live_data", "relevance", "hosted_model", "not_covered", "citations", "community_warning", "lookup_rules")
 
-QUESTION, AGENT_RUN = "question", "agent_run"  # what a trace is about: its "about" field, absent for a question
+QUESTION, AGENT_RUN, TOOL_CALL = "question", "agent_run", "tool_call"  # what a trace is about: its "about" field, absent for a question
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (trace_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ms REAL NOT NULL, fields TEXT NOT NULL);
@@ -104,14 +105,15 @@ class TraceStore(SpanExporter):
         except (sqlite3.Error, OSError) as exc:
             print(f"warning: old traces were not deleted: {exc}", file=sys.stderr)
 
-    def recent(self, limit: int, about: str = QUESTION) -> tuple[list[dict], int]:
-        """The newest traces about questions, or about something else, newest first, and how many there are in all."""
-        chosen = "FROM traces WHERE coalesce(json_extract(fields, '$.about'), 'question') = ?"
+    def recent(self, limit: int, *about: str) -> tuple[list[dict], int]:
+        """The newest traces about questions, or about the kinds named, newest first, and how many there are in all."""
+        about = about or (QUESTION,)
+        chosen = f"FROM traces WHERE coalesce(json_extract(fields, '$.about'), 'question') IN ({', '.join('?' * len(about))})"
         with self._reading() as db:
             if db is None:
                 return [], 0
-            ids = [row[0] for row in db.execute(f"SELECT trace_id {chosen} ORDER BY started_at DESC, rowid DESC LIMIT ?", (about, limit))]
-            [total] = db.execute(f"SELECT count(*) {chosen}", (about,)).fetchone()
+            ids = [row[0] for row in db.execute(f"SELECT trace_id {chosen} ORDER BY started_at DESC, rowid DESC LIMIT ?", (*about, limit))]
+            [total] = db.execute(f"SELECT count(*) {chosen}", about).fetchone()
         return [trace for trace in map(self.read, ids) if trace], total
 
     def find(self, start: str) -> list[str]:
@@ -119,6 +121,21 @@ class TraceStore(SpanExporter):
         with self._reading() as db:
             found = db.execute("SELECT trace_id FROM traces WHERE substr(trace_id, 1, ?) = ?", (len(start), start.lower())) if db else []
             return [row[0] for row in found]
+
+    def find_runs(self, start: str) -> list[str]:
+        """The full ids of the agent runs that begin with these characters."""
+        with self._reading() as db:
+            found = db.execute("SELECT DISTINCT json_extract(fields, '$.run_id') AS run FROM traces WHERE substr(run, 1, ?) = ?",
+                               (len(start), start.lower())) if db else []
+            return [row[0] for row in found]
+
+    def run(self, run_id: str) -> list[dict]:
+        """Every trace of one agent run: the run itself first, then its questions in the order they were asked."""
+        with self._reading() as db:
+            ids = [row[0] for row in db.execute("SELECT trace_id FROM traces WHERE json_extract(fields, '$.run_id') = ? "
+                                                "ORDER BY started_at, rowid", (run_id,))] if db else []
+        traces = [trace for trace in map(self.read, ids) if trace]
+        return sorted(traces, key=lambda trace: trace.get("about") != AGENT_RUN)
 
     def guardrail_counts(self) -> tuple[list[tuple[str, str, str, int]], int, int]:
         """(check, decision, reason, count) for every guardrail, in the order the checks run. Then how many traces hold
@@ -232,6 +249,13 @@ class Trace:
         finally:
             span.end(self._time())
 
+    @contextmanager
+    def lookup(self, tool: str | None, chosen_by: str) -> Iterator[Span]:
+        """One call to a tool, as a step. Its inputs and its reply are left out, because they say where and when someone travels."""
+        with self.step("lookup") as step:
+            step.set_attributes(_present({TOOL: tool, "chosen_by": chosen_by}))
+            yield step
+
     def set(self, **fields) -> None:
         self._root.set_attributes(_present(fields))
 
@@ -288,6 +312,13 @@ def record_tokens(step: Span, usage: Mapping | None) -> None:
     for field, key in ((INPUT_TOKENS, "prompt_tokens"), (OUTPUT_TOKENS, "completion_tokens")):
         if isinstance(count := (usage or {}).get(key), int):  # only numbers: the server decides what is in here
             step.set_attribute(field, count)
+
+
+def record_lookup(step: Span, result: Mapping | None) -> None:
+    """How a lookup went and when its data was looked up, from what the tool returned."""
+    result = result or {}
+    found = {"outcome": result.get("status"), "looked_up_at": (result.get("source") or {}).get("looked_up_at")}
+    step.set_attributes({name: value for name, value in found.items() if isinstance(value, str)})
 
 
 def _present(fields: Mapping) -> dict:

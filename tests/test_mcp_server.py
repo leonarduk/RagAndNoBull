@@ -17,6 +17,7 @@ from app.cli import main
 from app.live import Download, LookupFailed
 from app.providers import ProviderError
 from app.rag import RetrievedChunk
+from app.trace import TOOL, TOOL_CALL, TraceStore, Tracing
 from app.train_times import TimetableSource, TrainTimes
 from app.weather import Weather, WeatherSource
 from gtfs_sample import make_zip
@@ -30,7 +31,7 @@ def no_documents():
     raise AssertionError("the documents must not be opened for a train lookup")
 
 
-def session(tmp_path, *calls, body=None, documents=no_documents, weather=None):
+def session(tmp_path, *calls, body=None, documents=no_documents, weather=None, tracing=None):
     """List the tools, make the calls through a real client, and return (tools, results)."""
     def downloader(url):
         if isinstance(body, Exception):
@@ -40,7 +41,7 @@ def session(tmp_path, *calls, body=None, documents=no_documents, weather=None):
     trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.timezone.utc))
 
     async def run():
-        async with Client(build_server(trains, documents, weather)) as client:
+        async with Client(build_server(trains, documents, weather, tracing)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             return tools, [await client.call_tool(name, arguments) for name, arguments in calls]
 
@@ -200,3 +201,22 @@ def test_the_command_speaks_only_mcp_on_stdout(tmp_path):
 def test_a_corpus_without_a_live_source_is_explained(tmp_path, capsys):
     assert main(["mcp", str(tmp_path)]) == 1
     assert "live.yaml" in capsys.readouterr().err
+
+
+def test_each_call_leaves_a_trace_without_its_inputs(tmp_path):
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    def cannot_open():
+        raise ConfigError("zzsecret")
+
+    calls = [("train_times", ROUTE), ("train_times", {**ROUTE, "destination": "zzplace"}), ("train_times", {**ROUTE, "date": "zzdate"}),
+             ("ask_documents", {"question": "zzquestion"})]
+    _, results = session(tmp_path, *calls, documents=cannot_open, tracing=Tracing(store))
+    traces, total = store.recent(9, TOOL_CALL)
+    steps = [trace["steps"][0] for trace in reversed(traces)]
+    assert total == 4 and store.recent(9) == ([], 0) and {step["chosen_by"] for step in steps} == {"assistant"}
+    assert [(step[TOOL], step["outcome"]) for step in steps] == [
+        (name, result.structured_content["status"]) for (name, _), result in zip(calls, results)]
+    assert steps[0]["outcome"] == "found" and steps[0]["looked_up_at"].startswith("2030-01-06") and steps[3]["outcome"] == "failed"
+    saved = store.path.read_bytes()
+    assert not [word for word in (b"zz", b"Alba", b"Brezo", b"2030-01-07") if word in saved]
