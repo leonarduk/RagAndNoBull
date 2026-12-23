@@ -83,6 +83,8 @@ def committed_sources(corpus_dir: Path) -> list[SourceEntry]:
     for entry in entries:
         if entry.local_only or not entry.licence_verified:
             raise EvalError(f"{entry.id} is marked commit_text, but it is local_only or its licence is not verified")
+        if entry.licence not in LICENCE_LINKS:
+            raise EvalError(f"{entry.id} is marked commit_text, but LICENCE_LINKS has no credit line for its licence, '{entry.licence}'")
     return entries
 
 
@@ -115,7 +117,7 @@ def complete(results: Sequence[QuestionResult]) -> dict[str, list[str]]:
 
 
 def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Path = "data") -> None:
-    """Write <corpus>/ci/ again from the downloads. An existing minimum is kept."""
+    """Write <corpus>/ci/ again from the downloads. The minimum can rise but not fall."""
     manifest = check_manifest(corpus_dir, data_root)
     entries, folder, raw_dir = committed_sources(corpus_dir), corpus_dir / "ci", corpus_raw_dir(corpus_dir, data_root)
     gate = json.loads((folder / GATE).read_text(encoding="utf-8")) if (folder / GATE).exists() else {}
@@ -139,10 +141,14 @@ def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Pa
     # The first minimum comes from the saved, rounded vectors, because those are what CI will use.
     results = score(corpus_dir, load_vectors(folder, model), config)
     found = complete(results)
+    old = gate.get("minimum") or {}
+    dropped = set(gate.get("questions") or []) - {r.id for r in results}
+    if dropped:
+        print(f"no longer checked after this build: {', '.join('Q' + i for i in sorted(dropped, key=int))}")
     gate = {"embedding_model": model.index_name, "snapshot": manifest["snapshot"],
             "built_on": dt.datetime.now(dt.timezone.utc).date().isoformat(),
             "questions": [r.id for r in results],
-            "minimum": gate.get("minimum") or {k: len(ids) for k, ids in found.items()}, "found": found}
+            "minimum": {k: max(len(ids), old.get(k, 0)) for k, ids in found.items()}, "found": found}
     _write(folder / GATE, json.dumps(gate, indent=2) + "\n")
 
 

@@ -93,6 +93,17 @@ def test_a_new_build_does_not_lower_the_minimum(corpus, capsys):
     assert "minimum 3" in capsys.readouterr().out
 
 
+def test_a_new_build_raises_the_minimum_and_names_a_question_it_drops(corpus, capsys):
+    run(corpus, "--build")
+    path, golden = corpus / "ci" / "gate.json", corpus / "golden.csv"
+    path.write_text(path.read_text(encoding="utf-8").replace('"5": 2', '"5": 1'), encoding="utf-8")
+    assert run(corpus, "--build") == 0
+    assert "top 5: 2/2, minimum 2" in capsys.readouterr().out
+    golden.write_text(golden.read_text(encoding="utf-8").replace("luggage: Bicycles travel folded", "private: SECRET TEXT"), encoding="utf-8")
+    assert run(corpus, "--build") == 1  # the minimum stays at 2
+    assert "no longer checked after this build: Q2" in capsys.readouterr().out
+
+
 def test_other_chunks_stop_the_check_instead_of_being_scored(corpus, capsys):
     run(corpus, "--build")
     (corpus.parent / "config.yaml").write_text(CONFIG % 45, encoding="utf-8")
@@ -101,7 +112,8 @@ def test_other_chunks_stop_the_check_instead_of_being_scored(corpus, capsys):
 
 
 @pytest.mark.parametrize("change", [("licence_verified: true", "licence_verified: false"),
-                                    ("commit_text: true", "commit_text: true, local_only: true")])
+                                    ("commit_text: true", "commit_text: true, local_only: true"),
+                                    ("licence: CC BY 4.0", "licence: Some Other Licence")])
 def test_text_without_a_clear_licence_is_never_committed(corpus, change, capsys):
     path = corpus / "sources.yaml"
     path.write_text(path.read_text(encoding="utf-8").replace(*change), encoding="utf-8")
