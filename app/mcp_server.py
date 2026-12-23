@@ -23,7 +23,7 @@ from app.live import INVALID, LOOKUP_FAILED
 from app.live_data import LiveDataError
 from app.providers import ConfigError, ProviderError
 from app.rag import RetrievalError
-from app.store import StoreModelMismatch
+from app.store import StoreError
 from app.train_times import TrainTimes
 from app.weather import Weather
 
@@ -102,7 +102,7 @@ class _Documents:
                 ask, self._ask = self._ask, None  # kept only if it works, so a failure means opening again
                 answer = ask(question)
                 self._ask = ask
-        except (ConfigError, ProviderError, RetrievalError, LiveDataError, StoreModelMismatch) as exc:
+        except (ConfigError, ProviderError, RetrievalError, LiveDataError, StoreError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return self._failed("cannot answer now: the server's log has the reason")
         except Exception:

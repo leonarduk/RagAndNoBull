@@ -19,7 +19,11 @@ import numpy as np
 Filters = Mapping[str, Any]  # key -> value, or a list/tuple/set of accepted values; keys are source_id or metadata keys
 
 
-class StoreModelMismatch(Exception):
+class StoreError(Exception):
+    """The index cannot be opened."""
+
+
+class StoreModelMismatch(StoreError):
     """The index was built with a different embedding model: re-index instead of mixing vectors."""
 
 
@@ -97,6 +101,23 @@ class SQLiteStore(Store):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(path))
+        try:
+            self._create_tables()
+        except sqlite3.DatabaseError as exc:
+            self._db.close()
+            raise StoreError(f"cannot open the index {path}: {exc}. If it is damaged, delete it and run ingest again") from exc
+        stored = self._get_meta("embedding_model")
+        if stored is None:
+            self._set_meta("embedding_model", embedding_model)
+        elif stored != embedding_model:
+            self._db.close()
+            raise StoreModelMismatch(
+                f"index was built with embedding model '{stored}', not '{embedding_model}': re-index into a new store"
+            )
+        self._dim: int | None = int(self._get_meta("dim")) if self._get_meta("dim") else None
+        self._cache: tuple[np.ndarray, list[int], list[str], list[dict]] | None = None
+
+    def _create_tables(self) -> None:
         self._db.executescript(
             """
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -111,16 +132,6 @@ class SQLiteStore(Store):
             );
             """
         )
-        stored = self._get_meta("embedding_model")
-        if stored is None:
-            self._set_meta("embedding_model", embedding_model)
-        elif stored != embedding_model:
-            self._db.close()
-            raise StoreModelMismatch(
-                f"index was built with embedding model '{stored}', not '{embedding_model}': re-index into a new store"
-            )
-        self._dim: int | None = int(self._get_meta("dim")) if self._get_meta("dim") else None
-        self._cache: tuple[np.ndarray, list[int], list[str], list[dict]] | None = None
 
     # ------------------------------------------------------------ meta helpers
     def _get_meta(self, key: str) -> str | None:

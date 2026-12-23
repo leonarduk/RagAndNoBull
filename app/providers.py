@@ -6,6 +6,7 @@ judge, rerank) is assigned a profile and a model name. Model names live in confi
 from __future__ import annotations
 
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -198,7 +199,10 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     path = Path(path)
     if not path.exists():
         raise ConfigError(f"{path} not found: copy config.example.yaml to {path} and edit it")
-    return parse_config(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    try:
+        return parse_config(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path} is not valid YAML: {exc}") from exc
 
 
 # ---------------------------------------------------------------- interfaces
@@ -266,12 +270,17 @@ def _urllib_transport(url: str, headers: dict, payload: dict | None, timeout: fl
     handlers = [urllib.request.ProxyHandler({})] if on_this_computer(url) else []
     try:
         with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
+            reply = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")[:300]
         raise ProviderError(f"{url} returned HTTP {exc.code}: {body}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ProviderError(f"cannot reach {url}: {exc}") from exc
+    except (http.client.HTTPException, ValueError) as exc:  # cut off half way, or not JSON, such as a proxy's error page
+        raise ProviderError(f"{url} sent a reply that cannot be read: {exc!r}") from exc
+    if not isinstance(reply, dict):
+        raise ProviderError(f"{url} sent a reply that cannot be read: expected a JSON object")
+    return reply
 
 
 class _OpenAICompat:
@@ -312,10 +321,16 @@ class OpenAIEmbedder(_OpenAICompat):
             items = sorted(reply.get("data") or [], key=lambda item: item.get("index", 0))
             if len(items) != len(batch):
                 raise ProviderError(f"{self.assignment.describe()} returned {len(items)} embeddings for {len(batch)} inputs")
-            vectors.extend(item["embedding"] for item in items)
+            vectors.extend(item.get("embedding") for item in items)
         if not vectors:
             return np.zeros((0, 0), dtype=np.float32)
-        return np.asarray(vectors, dtype=np.float32)
+        try:
+            matrix = np.asarray(vectors, dtype=np.float32)
+        except (TypeError, ValueError):  # not numbers, or not all the same length
+            matrix = np.zeros(0)
+        if matrix.ndim != 2 or not matrix.shape[1] or not np.isfinite(matrix).all():
+            raise ProviderError(f"{self.assignment.describe()} returned an embedding that is empty, broken or of another length")
+        return matrix
 
 
 class OpenAIGenerator(_OpenAICompat):
@@ -337,7 +352,7 @@ class OpenAIGenerator(_OpenAICompat):
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         message = self._chat({"messages": messages, "temperature": temperature})
-        if "content" not in message:
+        if "content" not in message or not isinstance(message["content"], (str, type(None))):
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape")
         return message["content"]
 

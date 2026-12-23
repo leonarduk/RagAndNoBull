@@ -61,7 +61,10 @@ def ingest_source(
     meta = read_meta(raw_dir, entry.id)
     if meta is None:
         raise IngestError("not downloaded yet: run fetch first")
-    document = read_document(raw_dir / meta["file"])
+    try:
+        document = read_document(raw_dir / meta["file"])
+    except Exception as exc:  # a PDF library can raise almost anything on a damaged file
+        raise IngestError(f"cannot read {meta['file']}: {exc}") from exc
     chunks = chunk_text(document.text, chunk_size, chunk_overlap)
     if not chunks:
         raise IngestError("no text extracted (empty page, or content loaded by scripts)")
