@@ -1,0 +1,12 @@
+# Only what the Dockerfile copies: nothing downloaded, no eval output, no git history.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!config.yaml
+!app
+!evals
+!showcase
+!travel
+evals/output
+**/__pycache__

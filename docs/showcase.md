@@ -104,7 +104,7 @@ After an alert, the command ends with exit code 2, writes the details to `health
 
 ## Before it goes online
 
-- The owner chooses the host, the model and the cap.
+- The owner chooses the host, the model and the cap: [options, prices and a recommendation](hosting-options.md).
 - Set `hosts` to the page's address, and `visitor_header` to the header the hosting company uses. Check it with two different connections.
 - Use the host's HTTPS. This server speaks plain HTTP and expects something in front of it.
 - Run `score` again with the hosted model. Until then the page warns that its scores came from another model.
