@@ -41,6 +41,8 @@ def test_html_accepts_role_main_and_drops_heading_links():
     page = ("<div>Menu</div><div role='main'><div><h1>venv<a class='headerlink' href='#venv'>\u00b6</a></h1></div><p>Body.</p></div>"
             "<div class='footer'>Last updated today</div>")
     assert html_to_text(page).text == "# venv\nBody."
+    nested = "<div role='main'><div><div>one</div></div><p>two</p><div>three</div></div><div>footer</div>"
+    assert html_to_text(nested).text == "one\ntwo\nthree"
 
 
 def test_html_collapses_blank_lines():

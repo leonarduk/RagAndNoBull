@@ -156,7 +156,13 @@ def check(corpus_dir: Path, config: Config) -> tuple[list[str], bool]:
     folder = corpus_dir / "ci"
     if not (folder / GATE).exists():
         raise EvalError(f"{folder / GATE} not found: run the check with --build")
-    gate = json.loads((folder / GATE).read_text(encoding="utf-8"))
+    try:
+        gate = json.loads((folder / GATE).read_text(encoding="utf-8"))
+        missing = {"embedding_model", "snapshot"} - set(gate) or {str(k) for k in CUT_OFFS} - (set(gate["minimum"]) & set(gate["found"]))
+    except (ValueError, KeyError, TypeError) as exc:
+        raise EvalError(f"{folder / GATE} is damaged: {exc!r}") from exc
+    if missing:
+        raise EvalError(f"{folder / GATE} is damaged: it has no {', '.join(sorted(missing))}")
     like = build_embedder(config)
     if like.index_name != gate["embedding_model"]:
         raise EvalError(f"the saved vectors are from '{gate['embedding_model']}', not '{like.index_name}': run the check with --build")

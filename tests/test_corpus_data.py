@@ -60,7 +60,15 @@ def test_live_data_settings_do_not_refuse_answerable_golden_questions(corpus):
 
 def test_the_travel_judge_gets_the_instructions_behind_the_published_scores():
     prompts = correctness_prompt(ROOT / "travel") + SUPPORT_PROMPT
-    assert hashlib.sha256(prompts.encode("utf-8")).hexdigest()[:12] == "381b7832c53e"  # as saved with the first answer eval run
+    assert hashlib.sha256(prompts.encode("utf-8")).hexdigest()[:12] == "381b7832c53e", (
+        "the judge's instructions for travel changed, so new scores can't be compared with those in the README: "
+        "run the answer eval again and record it before changing this hash")
+
+
+def test_a_python_version_question_is_live_only_next_to_a_date():
+    rules = load_live_data(ROOT / "python-docs")
+    assert not rules.matches("Which version of Python added pathlib?") and not rules.matches("What changed in that release?")
+    assert rules.matches("Which version is out today?") and rules.matches("What is the latest version?")
 
 
 @pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
