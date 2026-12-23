@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RagAndNoBull demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="page.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1 id="title">RagAndNoBull demo</h1>
+    <p id="intro"></p>
+    <p id="advice" class="notice"></p>
+    <noscript><p class="notice">This page needs JavaScript to send your question.</p></noscript>
+
+    <form id="form">
+      <label for="question">Your question</label>
+      <textarea id="question" rows="3" required aria-describedby="privacy left"></textarea>
+      <p id="left" class="small"></p>
+      <p id="privacy" class="small"></p>
+      <button id="ask">Ask</button>
+    </form>
+    <div id="examples" hidden>
+      <p class="small">Or try one of these.</p>
+      <ul id="example-list"></ul>
+    </div>
+
+    <div id="status" role="status"></div>
+    <section id="result" aria-labelledby="result-title" tabindex="-1" hidden>
+      <h2 id="result-title"></h2>
+      <p id="answer"></p>
+      <p id="message"></p>
+      <div id="cited"></div>
+    </section>
+
+    <section id="scores" hidden>
+      <h2>How well it does</h2>
+      <div id="score-text"></div>
+    </section>
+
+    <section id="pages" hidden>
+      <h2>The pages it can use</h2>
+      <p id="pages-note" class="small"></p>
+      <ul id="page-list"></ul>
+    </section>
+
+    <footer class="small">
+      <p>Built to learn from, with its code and test results in the open:
+        <a href="https://github.com/leonarduk/RagAndNoBull">RagAndNoBull on GitHub</a>.</p>
+    </footer>
+  </main>
+</body>
+</html>

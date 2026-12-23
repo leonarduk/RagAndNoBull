@@ -1,0 +1,24 @@
+# What the public page shows for this corpus. How the server runs is set in config.yaml instead.
+title: Travel rules for Spain and Portugal
+intro: >-
+  Ask about entry rules, passports, rail passenger rights and safety. Answers come only from a small set of public
+  pages, and each one shows its sources. If they don't cover your question, it says so.
+advice: >-
+  This is a demo, not official travel advice, and it can be wrong. Rules change, so check each source's date and read
+  the official page before you travel.
+examples:          # never use a held-out golden question here
+  - What compensation can I claim if my train is 90 minutes late?
+  - Do I need a visa for Spain with a UK passport?
+  - How much is a train from Madrid to Seville tomorrow?
+credits:           # what each licence asks for: see docs/source-licences.md
+  Open Government Licence v3.0:
+    text: Contains public sector information licensed under the Open Government Licence v3.0.
+    licence_url: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+  CC BY 4.0:
+    text: © European Union, CC BY 4.0. Extract; formatting removed.
+    licence_url: https://creativecommons.org/licenses/by/4.0/
+  CC BY-SA 4.0:
+    text: From Wikivoyage, by its contributors, CC BY-SA 4.0. Extract; formatting removed.
+    licence_url: https://creativecommons.org/licenses/by-sa/4.0/
+    history_url: "{url}?action=history"
+    answer_note: This answer uses text from Wikivoyage, so you may reuse the answer under CC BY-SA 4.0.
