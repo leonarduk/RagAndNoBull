@@ -113,6 +113,7 @@ def test_two_first_writers_cannot_save_different_vector_lengths(server_index):
         thread.start()
     for thread in threads:
         thread.join()
-    assert sorted(results, key=str) == [200, "refused"] and stores[0].count() == 200
+    assert sorted(results, key=str) == [200, "refused"]
+    assert [store.count() for store in stores] == [200, 200]  # one shared index, so both see the winner's chunks
     for store in stores:
         store.close()
