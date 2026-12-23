@@ -53,6 +53,13 @@ def test_a_call_that_fails_or_does_not_say_keeps_the_most_it_could_cost(tmp_path
     assert book.spent() == -(-sent // 2) + 200
 
 
+def test_an_embedding_writes_nothing_so_it_costs_only_what_it_read(tmp_path):
+    book = ledger(tmp_path)
+    reply = {"data": [], "usage": {"prompt_tokens": 8}}
+    metered(lambda *call: reply, book, PRICES, Spending())("https://a.test/embeddings", {}, {"model": MESSAGES["model"], "input": ["a"]})
+    assert book.spent() == 4  # 8 x 0.5
+
+
 def test_at_the_cap_nothing_is_sent_and_it_stays_closed_until_the_cap_is_raised_or_the_month_ends(tmp_path):
     server = Server({"prompt_tokens": 100, "completion_tokens": 100})  # 250 each
     book = ledger(tmp_path, "0.001")
