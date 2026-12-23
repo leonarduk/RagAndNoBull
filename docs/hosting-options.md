@@ -8,7 +8,7 @@ Prices read from the providers' own pages on 23 December 2026, before tax. AWS w
 
 - **Railway** is the only host here with ordinary disk storage and a hard limit on its own bill. The lowest limit is $10 a month, and reaching it takes the page offline.
 - **Qwen3.5-9B** is the model family our tests used, so the scores are most likely to carry over. It is also the cheapest answer model here. DeepInfra says it does not train on what is sent, and does not store it on disk.
-- **Suggested caps:** $2 a month for models in our own spending cap, which is roughly 8,000 questions, and $10 on Railway.
+- **Suggested limits:** set the hard ones first, at the companies themselves: $10 on Railway, and a small prepaid balance with a monthly limit on DeepInfra. Then $2 a month in our own cap, which is roughly 8,000 questions. Ours closes the page politely, but it is a file on the server's disk and is only as safe as that disk.
 
 **The catch: search has to be tested again.** Our embedding model, `nomic-embed-text`, was not on DeepInfra's list. Either use one it does have, such as `bge-base-en-v1.5` ($0.005 per million tokens), build a new index and measure a new relevance cut-off, or run `nomic-embed-text` beside the page, which needs more memory. The first is simpler to host and costs almost nothing to test.
 
@@ -69,6 +69,7 @@ For one always-on server with 1 GB of disk. The page used about 50 MB of memory 
 2. On this computer, with the key set, run `python -m showcase build travel --root data/hosted --config config.hosted.yaml`, then `score` and `baseline` with the same two options. This is the first paid step: well under $0.10. Choose the new cut-off from these results, then commit the baseline.
 3. Build the `Dockerfile` and check it here.
 4. Put it online for you alone first. Test the visitor limit from two connections, and set `monthly_cap: 0` once to see it close.
+5. Schedule `refresh` on the server and turn on `watch` ([how](showcase.md#keeping-it-healthy)). Until then the pages never update. Visitors can see that from the retrieval dates, and `watch` raises an alert after 8 days without a check.
 
 ```yaml
 providers:
@@ -86,8 +87,8 @@ roles:
     model: Qwen/Qwen3.5-9B
     reasoning_effort: none
 showcase:
-  hosts: [the-page.up.railway.app]
-  visitor_header: X-Real-IP
+  hosts: [the-page.up.railway.app]   # change this to the real address: any other name is refused
+  visitor_header: X-Real-IP          # Railway's documented header. Check it once the page is online
   limits: { at_once: 4, waiting: 8 }
   spending:
     monthly_cap: 2
