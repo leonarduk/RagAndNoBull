@@ -37,6 +37,12 @@ def test_html_without_main_keeps_body_text():
     assert doc.text == "One\nTwo"
 
 
+def test_html_accepts_role_main_and_drops_heading_links():
+    page = ("<div>Menu</div><div role='main'><div><h1>venv<a class='headerlink' href='#venv'>\u00b6</a></h1></div><p>Body.</p></div>"
+            "<div class='footer'>Last updated today</div>")
+    assert html_to_text(page).text == "# venv\nBody."
+
+
 def test_html_collapses_blank_lines():
     text = html_to_text("<p>a</p><p></p><p></p><p>b</p><br><br><br><p>c</p>").text
     assert "\n\n\n" not in text and text.startswith("a") and text.endswith("c")

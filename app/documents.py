@@ -12,7 +12,8 @@ BLOCK_TAGS = {
     "tr", "blockquote", "pre", "details", "summary", "figure", "figcaption", "br", "hr",
 }
 # Page furniture inside the content area, by class name (mostly MediaWiki: edit links, contents list, coordinates).
-SKIP_CLASSES = {"mw-editsection", "mw-indicators", "mw-indicator", "mw-jump-link", "toc", "geo", "catlinks", "printfooter"}
+SKIP_CLASSES = {"mw-editsection", "mw-indicators", "mw-indicator", "mw-jump-link", "toc", "geo", "catlinks", "printfooter",
+                "headerlink"}  # the last is the "¶" link beside each Sphinx heading
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 CODE_SPACE = "\ue000"  # stands in for a space inside <pre> until _tidy is done, so code keeps its indentation
 HEADINGS = {f"h{level}": level for level in range(1, 7)}
@@ -31,7 +32,8 @@ class _TextExtractor(HTMLParser):
         self.all_parts: list[str] = []
         self.main_parts: list[str] = []
         self._skip = 0
-        self._main = 0
+        self._main = 0  # nesting depth inside the main content, and the tag that opened it
+        self._main_tag = ""
         self._in_title = False
         self._row_has_cell = False
         self._row_has_text = False
@@ -80,8 +82,10 @@ class _TextExtractor(HTMLParser):
         if is_noise and tag not in VOID_TAGS:
             self._noise_tag, self._noise_depth = tag, 1
             return
-        if tag == "main":
-            self._main += 1
+        if self._main:
+            self._main += tag == self._main_tag and tag not in VOID_TAGS
+        elif tag == "main" or (attributes.get("role") == "main" and tag not in VOID_TAGS):
+            self._main, self._main_tag = 1, tag
         if tag == "pre":
             self._pre += 1
         if tag in HEADINGS:
@@ -118,8 +122,8 @@ class _TextExtractor(HTMLParser):
             self._marker = ""
         if tag in HEADINGS or tag == "li":
             self._marker = ""  # an empty heading or list item leaves nothing behind
-        if tag == "main":
-            self._main = max(0, self._main - 1)
+        if self._main and tag == self._main_tag:
+            self._main -= 1
         if tag == "pre":
             self._pre = max(0, self._pre - 1)
         if tag in HEADINGS or tag in BLOCK_TAGS:
@@ -166,7 +170,7 @@ def html_to_text(html: str) -> ParsedDocument:
     """Visible text with headings as '#' lines, list items as '- ', table cells joined by ' | '.
     Preformatted text keeps its spaces, because indentation carries meaning in code.
 
-    If the page has a <main> element only its content is kept; otherwise everything outside
+    If the page has a <main> element, or one with role="main", only its content is kept; otherwise everything outside
     navigation, header, footer and script elements is kept.
     """
     parser = _TextExtractor()
