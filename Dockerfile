@@ -8,8 +8,8 @@ COPY app app
 COPY evals evals
 COPY showcase showcase
 COPY travel travel
-RUN pip install --no-cache-dir -e ".[pdf,certs]"
+RUN pip install --no-cache-dir ".[pdf,certs]"
 ENV PYTHONUNBUFFERED=1
 # The first start downloads the pages that may be shown and indexes them. Later starts use what is on the disk:
 # "python -m showcase refresh travel --root /data" brings it up to date.
-CMD ["sh", "-c", "[ -f /data/travel/current.json ] || python -m showcase build travel --fetch --root /data && exec python -m showcase serve travel --root /data --bind 0.0.0.0"]
+CMD ["sh", "-c", "if [ ! -f /data/travel/current.json ]; then python -m showcase build travel --fetch --root /data || exit 1; fi; exec python -m showcase serve travel --root /data --bind 0.0.0.0"]

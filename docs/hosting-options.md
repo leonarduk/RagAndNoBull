@@ -34,6 +34,7 @@ For one always-on server with 1 GB of disk. The page used about 50 MB of memory 
 - **Hetzner** showed every shared server as unavailable that day. We would also have to look after the server and HTTPS ourselves.
 - **Cloud Run and Hugging Face** lose local files on a restart, and [Cloud Run's storage lacks file locking](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts). The spending record is a file, so forgetting it would reset the cap.
 - **Azure** stores files on a network share, where a SQLite file may not lock safely.
+- **On every host,** the record of what was spent is a file on the disk at `/data`. If that disk is lost, our cap starts again from zero, so set the provider's limit too.
 - Railway, Azure and Cloud Run figures are worked out from their hourly or per-GB rates.
 
 ## Models
@@ -79,7 +80,7 @@ roles:
     provider: deepinfra
     model: BAAI/bge-base-en-v1.5
     query_prefix: "Represent this sentence for searching relevant passages: "
-    min_score: 0.65        # measured for another model: must be measured again
+    # min_score:             # measure it for this model, then set it. Ours (0.65) is for another model
   generate:
     provider: deepinfra
     model: Qwen/Qwen3.5-9B
