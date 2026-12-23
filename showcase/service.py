@@ -1,13 +1,12 @@
 """What the public page's server does with a question, and what it says about itself."""
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, replace
 from pathlib import Path
-from types import SimpleNamespace
 
-from app.answer import Answer, answer_question
+from app.answer import SYSTEM_PROMPT, Answer, answer_question
 from app.api import answer_json
-from app.cli import _trace_settings
 from app.fetch import read_meta
 from app.live_data import load_live_data
 from app.providers import (Config, ConfigError, Embedder, Generator, Reranker, Transport, _urllib_transport, build_embedder,
@@ -15,7 +14,8 @@ from app.providers import (Config, ConfigError, Embedder, Generator, Reranker, T
 from app.rag import RetrievalError, describe_search
 from app.sources import community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore
-from app.trace import TraceStore, Tracing
+from app.snapshot import file_hash
+from app.trace import MODEL, PROVIDER, TraceStore, Tracing
 from showcase.release import Release, current
 from showcase.settings import Credit, Page, Serving, load_page, load_serving, prices_for
 from showcase.spending import Ledger, metered
@@ -76,9 +76,7 @@ class Service:
     def ask(self, question: str) -> Answer:
         """Reads the name of the release each time, so a new one takes over without a restart."""
         release, models = current(self.root, self.corpus), self.models
-        settings = _trace_settings(release.corpus_dir, SimpleNamespace(command="showcase", k=K), models.embedder, models.generator,
-                                   models.min_score, models.search)
-        with self.tracing.question(**settings, question_characters=len(question)) as trace:
+        with self.tracing.question(**self._setup(release), question_characters=len(question)) as trace:
             store = self._open(release)
             try:
                 answer = answer_question(question, store, models.embedder, models.generator, K, load_live_data(release.corpus_dir),
@@ -88,6 +86,16 @@ class Service:
                 store.close()
             trace.finish(answer)
         return replace(answer, trace_id=trace.id)
+
+    def _setup(self, release: Release) -> dict:
+        """What each trace says about the setup, under the names that the other commands use."""
+        models, settings = self.models, release.corpus_dir / "settings.yaml"
+        role = getattr(models.generator, "assignment", None)
+        return {"corpus": self.corpus, "entry": "showcase", "k": K, "min_score": models.min_score, "search": models.search,
+                "embedding_model": models.embedder.index_name, MODEL: models.generator.model_name,
+                PROVIDER: role.profile.name if role else None, "reasoning_effort": role.reasoning_effort or None if role else None,
+                "prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12],
+                "settings_sha256": file_hash(settings) if settings.exists() else None}
 
     def is_open(self) -> bool:
         return self.ledger.is_open()
