@@ -74,6 +74,17 @@ def test_worse_search_fails_the_check_and_names_the_question(corpus, monkeypatch
     assert "FAILED  every passage found in the top 5: 1/2, minimum 2" in out and "no longer found: Q2" in out
 
 
+def test_a_question_that_drops_out_of_the_check_fails_it(corpus, capsys):
+    run(corpus, "--build")
+    path = corpus / "ci" / "gate.json"
+    path.write_text(path.read_text(encoding="utf-8").replace('"5": 2', '"5": 1').replace('"10": 2', '"10": 1'), encoding="utf-8")
+    golden = corpus / "golden.csv"
+    golden.write_text(golden.read_text(encoding="utf-8").replace("luggage: Bicycles travel folded", "private: SECRET TEXT"), encoding="utf-8")
+    assert run(corpus) == 1
+    out = capsys.readouterr().out
+    assert "FAILED  no longer checked: Q2" in out and "top 5: 1/1, minimum 1" in out
+
+
 def test_a_new_build_does_not_lower_the_minimum(corpus, capsys):
     run(corpus, "--build")
     path = corpus / "ci" / "gate.json"
@@ -98,7 +109,7 @@ def test_text_without_a_clear_licence_is_never_committed(corpus, change, capsys)
     assert "luggage is marked commit_text, but" in capsys.readouterr().err and not (corpus / "ci").exists()
 
 
-@pytest.mark.parametrize("text", ["{", "[]", "{}", '{"embedding_model": "x", "snapshot": "y", "minimum": {"5": 1}, "found": {"5": [], "10": []}}'])
+@pytest.mark.parametrize("text", ["{", "[]", "{}", '{"embedding_model": "x", "snapshot": "y", "questions": [], "minimum": {"5": 1}, "found": {"5": [], "10": []}}'])
 def test_a_damaged_gate_file_is_a_clear_error(corpus, text, capsys):
     run(corpus, "--build")
     (corpus / "ci" / "gate.json").write_text(text, encoding="utf-8")
