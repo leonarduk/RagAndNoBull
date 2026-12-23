@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from app.providers import ConfigError, ProviderError
+from app.providers import Config, ConfigError, ProviderError
 from showcase import server as module
 from showcase.evidence import track_record
 from showcase.server import CLOSED, PageServer, Visitors
+from showcase.service import Service
 from showcase.spending import CapReached, Ledger
 from showcase_sample import SECRET, make_service
 
@@ -99,14 +100,23 @@ def test_when_the_trace_cannot_be_read_the_answer_still_comes(start, monkeypatch
     monkeypatch.setattr(server.service.traces, "read", lambda trace_id: None)
     status, body, _ = call(server, "How many suitcases?")
     assert status == 200 and body["answer"] and body["evidence"] is None
+    monkeypatch.setattr(server.service.traces, "read", lambda trace_id: {"chunks": [{"source_id": "gone", "start": 0, "end": 1, "content_sha256": ""}]})
+    assert call(server, "How many suitcases?")[1]["evidence"] is None and "KeyError" in capfd.readouterr().err
     server.service.traces.path = tmp = server.service.root / "current.json"  # not a database
     monkeypatch.undo()
     assert call(server, "How many suitcases?")[1]["evidence"] is None and tmp.exists()
 
 
+def test_the_page_does_not_start_without_traces(tmp_path):
+    service = make_service(tmp_path)
+    with pytest.raises(ConfigError, match="tracing"):
+        Service(tmp_path / "demo", service.root, Config({}, {}, tracing=False), service.models, service.ledger)
+
+
 def test_the_track_record_fits_the_outcome():
     part = lambda count, total: {"count": count, "total": total}
     scores = {"refused_when_it_should": part(7, 9), "refused_when_it_should_not": part(1, 25), "outcomes": part(31, 34), "rejected": 0}
+    assert "not been tested" in track_record("answered", None)
     assert "2 of 9" in track_record("answered", scores) and "0 of 34" in track_record("rejected", scores)
     assert "1 of 25" in track_record("live_data", scores) and "1 of 25" in track_record("not_covered", scores)
 
