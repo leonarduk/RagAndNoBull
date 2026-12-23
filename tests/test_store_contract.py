@@ -63,7 +63,7 @@ def test_filters_match_lists_missing_keys_and_several_conditions(store_factory):
     store.add_chunks([chunk("a", 0, "one", year=2026), chunk("b", 0, "two", year=2027), chunk("c", 0, "three")])
     found = lambda **filters: {h.source_id for h in store.search(query("one"), k=10, filters=filters)}
     assert found(year=[2026, 2027]) == {"a", "b"} and found(year="2026") == set() and found(year=None) == {"c"}
-    assert found(source_id=["a", "c"], year=2026) == {"a"} and found(source_id=[]) == set()
+    assert found(source_id=["a", "c"], year=2026) == {"a"} and found(source_id=[]) == found(source_id=None) == set()
     assert found(**{"it's %s": None}) == {"a", "b", "c"}
 
 
