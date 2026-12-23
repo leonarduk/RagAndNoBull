@@ -157,6 +157,25 @@ It shows what it understood and waits for your yes. Then a local model chooses w
 - **What it leaves out:** answers, refusals, and the Renfe and Wikivoyage pages. With fewer pages to confuse search, its scores are not comparable with the full results below.
 - **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build never lowers the minimum.
 
+## Keep the index in PostgreSQL (optional)
+
+The index is a SQLite file by default. PostgreSQL with pgvector gives the same results, and suits an index that several programs share. To try it on your own computer with Docker:
+
+```
+pip install -e '.[pgvector]'
+docker run -d --name rag-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg16
+```
+
+That server has no password, so keep it to your own computer. Set `RAG_POSTGRES_URL` to `postgresql://postgres@127.0.0.1:5432/postgres`, remove the `#` before `postgres_url_env` in `config.yaml`, and run `ingest` again.
+
+| On 442 travel chunks (23 December 2026) | SQLite | pgvector |
+| --- | --- | --- |
+| Every passage found, k=5 / k=10 | 24/29 / 28/29 | 24/29 / 28/29 |
+| One search, median of 200 | 1.4 ms | 4.7 ms |
+| Open the index and search, as `ask` does | 10 ms | 23 ms |
+
+The top 10 was the same, in the same order, for all 200 test searches. At this size the choice makes no difference to answers, and both times are tiny next to the 3.5 seconds the answer takes.
+
 ## Skills map
 
 What is built, where the code is, and the evidence for it.
@@ -165,6 +184,7 @@ What is built, where the code is, and the evidence for it.
 | --- | --- | --- | --- |
 | Turning web pages into searchable text | [documents.py](app/documents.py), [chunking.py](app/chunking.py) | [Experiment 2](#week-2-experiments): four chunk sizes compared | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
 | Vector search, written by hand | [store.py](app/store.py), [rag.py](app/rag.py) | 28/29 at k=10 | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
+| A second store behind the same interface (PostgreSQL) | [store_pgvector.py](app/store_pgvector.py) | [Same results as SQLite](#keep-the-index-in-postgresql-optional), same contract tests | |
 | Keyword search and rank fusion | [keywords.py](app/keywords.py) | Experiment 3: no clear effect, off | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
 | Reranking | [rag.py](app/rag.py) | Experiment 4: no clear effect, off | [Reranking](https://github.com/leonarduk/RagAndNoBull/wiki/Reranking) |
 | Answers with checked citations | [answer.py](app/answer.py) | 20/29 right, provisional | [Cited answers](https://github.com/leonarduk/RagAndNoBull/wiki/Cited-answers) |

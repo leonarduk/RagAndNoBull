@@ -1,4 +1,4 @@
-"""Contract tests every Store implementation must pass (SQLite now, pgvector in Week 2)."""
+"""Contract tests every Store implementation must pass (SQLite, and pgvector with `pytest -m service`)."""
 import numpy as np
 import pytest
 
@@ -56,6 +56,28 @@ def test_filters_by_source_and_metadata(store_factory):
     either = store.search(query("passport"), k=10, filters={"source_id": ["fcdo", "renfe"]})
     assert len(either) == 4
     assert store.search(query("passport"), filters={"licence": "nope"}) == []
+
+
+def test_filters_match_lists_missing_keys_and_several_conditions(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk("a", 0, "one", year=2026), chunk("b", 0, "two", year=2027), chunk("c", 0, "three")])
+    found = lambda **filters: {h.source_id for h in store.search(query("one"), k=10, filters=filters)}
+    assert found(year=[2026, 2027]) == {"a", "b"} and found(year="2026") == set() and found(year=None) == {"c"}
+    assert found(source_id=["a", "c"], year=2026) == {"a"} and found(source_id=[]) == set()
+    assert found(**{"it's %s": None}) == {"a", "b", "c"}
+
+
+def test_equal_scores_keep_the_order_of_insertion(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk(source, 0, "same words") for source in ("c", "a", "b")])
+    assert [h.source_id for h in store.search(query("same words"), k=3)] == ["c", "a", "b"]
+
+
+def test_nothing_is_kept_when_one_chunk_of_a_batch_is_refused(store_factory):
+    store = store_factory()
+    with pytest.raises(ValueError, match="delete the source"):
+        store.add_chunks([chunk("a", 0, "one"), chunk("a", 0, "again")])
+    assert store.count() == 0 and store.list_sources() == []
 
 
 def test_empty_store_returns_no_hits(store_factory):

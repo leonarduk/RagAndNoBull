@@ -36,3 +36,4 @@ tracing:            # what happened to each question, saved in data/<corpus>/tra
   keep_days: 30     # older traces are deleted
 store:
   path: data/{corpus}/index.sqlite   # one index per corpus
+  # postgres_url_env: RAG_POSTGRES_URL   # use PostgreSQL with pgvector instead: the environment variable with its address
