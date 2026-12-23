@@ -3,10 +3,11 @@
 !pyproject.toml
 !README.md
 !LICENSE
-!config.yaml
+!config.hosted.yaml
 !app
 !evals
 !showcase
 !travel
+# After "!evals", so that it is left out again
 evals/output
 **/__pycache__

@@ -64,8 +64,8 @@ For one always-on server with 1 GB of disk. The page used about 50 MB of memory 
 
 **Then, in the project:**
 
-1. Put the settings below in `config.yaml`, with the page's real address.
-2. On this computer, with the key set, run `python -m showcase build travel --root data/hosted`, then `score` and `baseline` with the same `--root`. This is the first paid step: well under $0.10. Choose the new cut-off from these results, then commit the baseline.
+1. Save the settings below as `config.hosted.yaml`, with the page's real address. It names the key's variable and never holds the key.
+2. On this computer, with the key set, run `python -m showcase build travel --root data/hosted --config config.hosted.yaml`, then `score` and `baseline` with the same two options. This is the first paid step: well under $0.10. Choose the new cut-off from these results, then commit the baseline.
 3. Build the `Dockerfile` and check it here.
 4. Put it online for you alone first. Test the visitor limit from two connections, and set `monthly_cap: 0` once to see it close.
 
