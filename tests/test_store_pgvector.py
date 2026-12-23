@@ -1,12 +1,15 @@
-"""What can be checked about the pgvector store without a server. The contract tests cover the rest: see conftest.py."""
+"""Checks for the pgvector store only. Most need no server. The contract tests cover the rest: see conftest.py."""
+import os
 import sys
+import threading
+import uuid
 
 import pytest
 
 from app.cli import index_location, open_index
 from app.providers import ConfigError, HashEmbedder, parse_config
-from app.store import SQLiteStore, StoreError
-from app.store_pgvector import PostgresIndex
+from app.store import NewChunk, SQLiteStore, StoreError
+from app.store_pgvector import PgVectorStore, PostgresIndex
 
 ADDRESS = "postgresql://reader:SECRET@127.0.0.1:1/x"
 
@@ -41,3 +44,50 @@ def test_a_server_that_is_not_there_is_a_clear_error_without_the_password():
     with pytest.raises(StoreError, match="PostgreSQL index failed") as error:
         open_index(PostgresIndex(ADDRESS, "demo"), HashEmbedder())
     assert "SECRET" not in str(error.value)
+
+
+@pytest.fixture
+def server_index():
+    import psycopg
+
+    index = PostgresIndex(os.environ.get("RAG_TEST_POSTGRES_URL") or pytest.fail("set RAG_TEST_POSTGRES_URL to run these tests"),
+                          f"test_{uuid.uuid4().hex}")
+    yield index
+    with psycopg.connect(index.url) as db:
+        db.execute(f"DROP SCHEMA IF EXISTS rag_{index.corpus} CASCADE")
+
+
+@pytest.mark.service
+@pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
+def test_the_connection_is_closed_when_opening_fails(server_index, monkeypatch, error):
+    opened = []
+
+    def fail(self):
+        opened.append(self._db)
+        raise error
+
+    monkeypatch.setattr(PgVectorStore, "_create_tables", fail)
+    with pytest.raises(error):
+        PgVectorStore(server_index, "m")
+    assert opened[0].closed
+
+
+@pytest.mark.service
+def test_two_first_writers_cannot_save_different_vector_lengths(server_index):
+    stores, results, start = [PgVectorStore(server_index, "m") for _ in range(2)], [], threading.Barrier(2)
+
+    def write(store, size):
+        start.wait()
+        try:
+            results.append(store.add_chunks([NewChunk(f"s{size}", i, "text", [1.0] * size) for i in range(200)]))
+        except ValueError:
+            results.append("refused")
+
+    threads = [threading.Thread(target=write, args=pair) for pair in zip(stores, (3, 4))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results, key=str) == [200, "refused"] and stores[0].count() == 200
+    for store in stores:
+        store.close()

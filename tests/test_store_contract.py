@@ -93,6 +93,12 @@ def test_list_sources_counts_and_carries_first_chunk_metadata(store_factory):
     assert store.count() == 4
 
 
+def test_list_sources_uses_the_first_chunk_added_not_the_lowest_index(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk("a", 5, "added first", year=2026), chunk("a", 0, "added second", year=2027)])
+    assert store.list_sources()[0].metadata["year"] == 2026
+
+
 def test_delete_source_removes_only_that_source(store_factory):
     store = store_factory()
     seed(store)

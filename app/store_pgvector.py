@@ -66,7 +66,7 @@ class PgVectorStore(Store):
             if stored != embedding_model:
                 raise StoreModelMismatch(
                     f"index was built with embedding model '{stored}', not '{embedding_model}': re-index into a new store")
-        except StoreError:
+        except BaseException:
             self._db.close()
             raise
 
@@ -75,7 +75,7 @@ class PgVectorStore(Store):
 
     def _create_tables(self) -> None:
         with self._db.transaction():
-            self._db.execute("SELECT pg_advisory_xact_lock(hashtext('ragandnobull'))")  # two programs may start together
+            self._lock()  # two programs may start together
             self._db.execute("SET LOCAL client_min_messages = warning")
             self._db.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
             self._db.execute(self._sql("CREATE SCHEMA IF NOT EXISTS {s}"))
@@ -95,6 +95,10 @@ class PgVectorStore(Store):
             self._db.execute(self._sql("INSERT INTO {s}.meta VALUES ('embedding_model', %s) ON CONFLICT DO NOTHING"),
                              (self.embedding_model,))
 
+    def _lock(self) -> None:
+        """One writer at a time, until the transaction ends."""
+        self._db.execute("SELECT pg_advisory_xact_lock(hashtext('ragandnobull'))")
+
     def _get_meta(self, key: str) -> str | None:
         row = self._db.execute(self._sql("SELECT value FROM {s}.meta WHERE key = %s"), (key,)).fetchone()
         return row[0] if row else None
@@ -104,12 +108,14 @@ class PgVectorStore(Store):
             return 0
         vectors = [np.asarray(c.embedding, dtype=np.float32) for c in chunks]
         with self._errors():
-            dim = int(self._get_meta("dim") or vectors[0].size)
-            if any(v.ndim != 1 or v.shape[0] != dim for v in vectors):
-                raise ValueError(f"embeddings must be 1-D with {dim} dimensions")
-            rows = [(c.source_id, c.chunk_index, c.text, json.dumps(c.metadata), _literal(v)) for c, v in zip(chunks, vectors)]
             try:
                 with self._db.transaction(), self._db.cursor() as cursor:
+                    self._lock()  # so that two first writers cannot save vectors of different lengths
+                    dim = int(self._get_meta("dim") or vectors[0].size)
+                    if any(v.ndim != 1 or v.shape[0] != dim for v in vectors):
+                        raise ValueError(f"embeddings must be 1-D with {dim} dimensions")
+                    rows = [(c.source_id, c.chunk_index, c.text, json.dumps(c.metadata), _literal(v))
+                            for c, v in zip(chunks, vectors)]
                     cursor.executemany(self._sql("INSERT INTO {s}.chunks (source_id, chunk_index, text, metadata, embedding) "
                                                  "VALUES (%s, %s, %s, %s::jsonb, %s::public.vector)"), rows)
                     cursor.execute(self._sql("INSERT INTO {s}.meta VALUES ('dim', %s) ON CONFLICT DO NOTHING"), (str(dim),))
