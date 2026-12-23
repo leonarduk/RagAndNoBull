@@ -347,6 +347,8 @@ def _traces(corpus: Path, args) -> int:
     store, on = _trace_store(corpus, args)
     if not on:
         print("Tracing is off in the configuration, so new questions are not recorded.")
+    if args.guardrails and args.id:
+        raise TraceError("--guardrails counts all the traces, so it takes no id")
     if args.guardrails:
         rows, held, total = store.guardrail_counts()
         print(guardrail_text(rows, held, total) if total else f"No traces for {corpus.name} yet, in {store.path}.")

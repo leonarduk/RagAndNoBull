@@ -69,7 +69,7 @@ def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: 
     if held < total:
         lines.append("The rest hold none: they are from before decisions were recorded, or failed before the first check.")
     rows_out = [("check", "ran", "let through", "stopped", "warned", "reasons")]
-    for check in CHECKS:
+    for check in (*CHECKS, *sorted({name for name, *_ in rows} - set(CHECKS))):  # a newer version may have saved others
         found = [(decision, reason, count) for name, decision, reason, count in rows if name == check]
         count = lambda decision: sum(number for made, _, number in found if made == decision)
         reasons = ", ".join(f"{reason} {number}" for _, reason, number in found)

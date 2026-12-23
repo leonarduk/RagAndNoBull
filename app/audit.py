@@ -83,7 +83,9 @@ class AuditTrail:
         try:
             with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=self._timeout)) as db:
                 db.row_factory = sqlite3.Row
-                records = [dict(row) for row in db.execute(f"SELECT {', '.join(_FIELDS)}, checksum FROM records ORDER BY number")]
+                rows = db.execute(f"SELECT {', '.join(_FIELDS)}, checksum FROM records ORDER BY number")
+                # Only numbers and text are ever written. Anything else was put there later, and as text it fails its checksum.
+                records = [{name: row[name] if isinstance(row[name], (int, str)) else str(row[name]) for name in row.keys()} for row in rows]
                 return records, {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
         except sqlite3.Error as exc:
             raise AuditError(f"cannot read the audit file {path}: {exc}") from exc

@@ -20,11 +20,16 @@ def outcome(trace: dict) -> str:
         if row["decision"] == REFUSED:
             return STOPPED_BY.get(row["check"], f"stopped by {row['check']}")
     passed = {row["check"] for row in trace["guardrails"]}
+    if not passed:
+        return "unknown: no check was recorded"
     return "answered" if "citations" in passed else "unknown: no check stopped it, and the last one did not run"
 
 
 def differences(store: TraceStore, results: Sequence[RefusalResult]) -> list[str]:
-    """One line for each question whose trace is missing, doubled or says something else."""
+    """One line for each question whose trace is missing, doubled or says something else.
+
+    The store must hold this run alone, as it does when each run has its own file: older traces would count as doubles.
+    """
     traces, _ = store.recent(len(results) * 2)
     found: dict[str, list[dict]] = {}
     for trace in traces:
