@@ -62,7 +62,7 @@ The page stays closed until the next month (UTC) or until the cap is raised. Set
 ## Privacy
 
 - **Not saved:** questions, answers and network addresses, including in the logs. A failure is logged only by its kind.
-- **Saved for 30 days:** a [trace](../README.md#traces) with the time, the question's length and the pages used.
+- **Saved for 30 days:** a [trace](../README.md#traces) with the time, the question's length, the passages used and, after a refusal, the rule that caused it. That rule can hint at the topic, and the page says so.
 - **In memory, for up to a day:** each visitor's address, scrambled with a key that changes at every restart.
 - **Sent elsewhere:** with a hosted model, the question goes to that company. The page says so and names it. The hosting company may keep its own logs of addresses.
 

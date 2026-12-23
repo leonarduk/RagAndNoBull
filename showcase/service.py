@@ -143,7 +143,8 @@ class Service:
         hosted = sorted({client.assignment.profile.name for client in (self.models.embedder, self.models.generator) if is_hosted(client)})
         where = (f"Your question is sent to an AI service run by another company ({', '.join(hosted)})." if hosted
                  else "Your question is answered by an AI model on this server.")
-        saved = f"We keep the time, the question's length and which passages were used for {self.keep_days} days."
+        saved = (f"For {self.keep_days} days we keep the time, the question's length, which passages were used and, after a refusal, "
+                 "which of our rules caused it. That rule can hint at the topic.")
         return (f"{where} Don't include names, passport numbers, bookings or anything else personal. We don't save your question or its "
                 f"answer. {saved} To limit how many questions each visitor asks, a scrambled form of your network address is held in "
                 "memory for up to a day.")
