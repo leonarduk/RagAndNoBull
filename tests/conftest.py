@@ -11,7 +11,8 @@ def store_factory(request, tmp_path):
     """Returns make(embedding_model) -> a store on a fixed location, so reopening sees earlier data.
 
     The "pgvector" tests need a PostgreSQL server with pgvector: set RAG_TEST_POSTGRES_URL to its address and run
-    `pytest -m service`. Each test uses its own schema and deletes it.
+    `pytest -m service`. Each test uses its own schema and deletes it. A plain `pytest` leaves them out, because of addopts
+    in pyproject.toml. Without an address they fail and are not skipped, so the CI job cannot pass without testing anything.
     """
     created, name = [], f"test_{uuid.uuid4().hex}"
     if request.param == "pgvector":
