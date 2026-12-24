@@ -8,6 +8,7 @@ import pytest
 
 from app.cli import index_location, open_index
 from app.providers import ConfigError, HashEmbedder, parse_config
+from app.rag import RetrievalError
 from app.store import NewChunk, SQLiteStore, StoreError
 from app.store_pgvector import PgVectorStore, PostgresIndex
 
@@ -95,6 +96,29 @@ def test_someone_who_may_only_read_can_search_but_not_add(server_index):
         with psycopg.connect(server_index.url) as db:
             db.execute(f"DROP OWNED BY {reader}")
             db.execute(f"DROP ROLE {reader}")
+
+
+@pytest.mark.service
+def test_an_ordinary_user_can_build_an_index_once_the_extension_exists(server_index):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    PgVectorStore(server_index, "m").close()  # as an administrator, which adds the extension
+    builder = f"builder_{uuid.uuid4().hex}"
+    with psycopg.connect(server_index.url) as db:
+        db.execute(f"CREATE ROLE {builder} LOGIN PASSWORD 'test'")
+        db.execute(f"GRANT CREATE ON DATABASE {db.info.dbname} TO {builder}")
+    mine = PostgresIndex(make_conninfo(server_index.url, user=builder, password="test"), f"test_{uuid.uuid4().hex}")
+    try:
+        with pytest.raises(RetrievalError, match=f"rag_{mine.corpus} not found: run ingest first"):
+            open_index(mine, HashEmbedder())
+        store = open_index(mine, HashEmbedder(), create=True)
+        assert store.add_chunks([NewChunk("a", 0, "text", [1.0, 0.0])]) == store.count() == 1
+        store.close()
+    finally:
+        with psycopg.connect(server_index.url) as db:
+            db.execute(f"DROP OWNED BY {builder} CASCADE")
+            db.execute(f"DROP ROLE {builder}")
 
 
 @pytest.mark.service
