@@ -15,8 +15,9 @@ except ImportError:
 from app.answer import ANSWERED, LIVE_DATA, Answer, Citation
 from app.cli import main
 from app.live import Download, LookupFailed
-from app.providers import ProviderError
+from app.providers import ConfigError, ProviderError
 from app.rag import RetrievedChunk
+from app.trace import TOOL, TOOL_CALL, TraceStore, Tracing
 from app.train_times import TimetableSource, TrainTimes
 from app.weather import Weather, WeatherSource
 from gtfs_sample import make_zip
@@ -30,7 +31,7 @@ def no_documents():
     raise AssertionError("the documents must not be opened for a train lookup")
 
 
-def session(tmp_path, *calls, body=None, documents=no_documents, weather=None):
+def session(tmp_path, *calls, body=None, documents=no_documents, weather=None, tracing=None):
     """List the tools, make the calls through a real client, and return (tools, results)."""
     def downloader(url):
         if isinstance(body, Exception):
@@ -40,7 +41,7 @@ def session(tmp_path, *calls, body=None, documents=no_documents, weather=None):
     trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.timezone.utc))
 
     async def run():
-        async with Client(build_server(trains, documents, weather)) as client:
+        async with Client(build_server(trains, documents, weather, tracing=tracing)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             return tools, [await client.call_tool(name, arguments) for name, arguments in calls]
 
@@ -200,3 +201,58 @@ def test_the_command_speaks_only_mcp_on_stdout(tmp_path):
 def test_a_corpus_without_a_live_source_is_explained(tmp_path, capsys):
     assert main(["mcp", str(tmp_path)]) == 1
     assert "live.yaml" in capsys.readouterr().err
+
+
+def test_each_call_leaves_a_trace_without_its_inputs(tmp_path, capsys):
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    def cannot_open():
+        raise ConfigError("zzsecret")
+
+    calls = [("train_times", ROUTE), ("train_times", {**ROUTE, "destination": "zzplace"}), ("train_times", {**ROUTE, "date": "zzdate"}),
+             ("ask_documents", {"question": "zzquestion"})]
+    _, results = session(tmp_path, *calls, documents=cannot_open, tracing=Tracing(store))
+    traces, total = store.recent(9, about=TOOL_CALL)
+    steps = [trace["steps"][0] for trace in reversed(traces)]
+    assert total == 4 and store.recent(9) == ([], 0) and {step["chosen_by"] for step in steps} == {"assistant"}
+    assert [(step[TOOL], step["outcome"]) for step in steps] == [
+        (name, result.structured_content["status"]) for (name, _), result in zip(calls, results)]
+    assert steps[0]["outcome"] == "found" and steps[0]["looked_up_at"].startswith("2030-01-06") and steps[3]["outcome"] == "failed"
+    assert "error: zzsecret" in capsys.readouterr().err  # the server's log says why, the trace does not
+    saved = store.path.read_bytes()
+    assert not [word for word in (b"zz", b"Alba", b"Brezo", b"2030-01-07") if word in saved]
+
+
+def test_train_status_is_offered_only_when_the_corpus_has_it(tmp_path):
+    from app.train_status import StatusSource, TrainStatus
+
+    source = StatusSource(name="Sample delays", page="p", download="https://example.test/live", licence="l", credit="c",
+                          quiet_hours=(22, 2), not_included=("reasons",))
+    now = dt.datetime(2030, 1, 7, 9, tzinfo=dt.timezone.utc)
+
+    def downloader(url):
+        report = {"trip": {"tripId": "T1", "scheduleRelationship": "CANCELED"}}
+        body = {"header": {"timestamp": int(now.timestamp())}, "entity": [{"tripUpdate": report}]}
+        return Download(make_zip() if url == SOURCE.download else json.dumps(body).encode(), None)
+
+    trains, store = TrainTimes(SOURCE, tmp_path, "Check.", downloader, lambda: now), TraceStore(tmp_path / "traces.sqlite")
+
+    async def run():
+        status = TrainStatus(source, trains, "Check.", downloader, lambda: now)
+        async with Client(build_server(trains, no_documents, None, status, Tracing(store))) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            return tools["train_status"], await client.call_tool("train_status", ROUTE), await client.call_tool("train_status", ROUTE | {"date": "x"})
+
+    tool, result, invalid = asyncio.run(run())
+    assert tool.annotations.read_only_hint and "Sample delays" in tool.description and "do not estimate it: reasons" in tool.description
+    assert not result.is_error and result.structured_content["trains"][0]["state"] == "cancelled"
+    assert invalid.is_error
+    steps = [trace["steps"][0] for trace in reversed(store.recent(9, about=TOOL_CALL)[0])]
+    assert [(step[TOOL], step["outcome"]) for step in steps] == [("train_status", "found"), ("train_status", invalid.structured_content["status"])]
+    assert steps[0]["looked_up_at"].startswith("2030-01-07T09") and b"Alba" not in store.path.read_bytes()
+
+
+def test_the_agent_is_not_offered_train_status():
+    from app.agent import LOOKUPS
+
+    assert "train_status" not in LOOKUPS  # its report has no place for it: see docs/mcp-live-travel.md

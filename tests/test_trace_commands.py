@@ -61,7 +61,7 @@ def ask(corpus, monkeypatch):
                 monkeypatch.setattr("mcp.server.MCPServer.run", use)
                 cli.main(["mcp", str(corpus), *extra], generator=generator)
             else:  # the agent asks its questions through the same server
-                monkeypatch.setattr("app.agent_run.run", lambda request, corpus, data, model, server, ask: use(server))
+                monkeypatch.setattr("app.agent_run.run", lambda request, corpus, data, model, server, ask, **rest: use(server))
                 cli.main(["agent", str(corpus), "Alba to Brisa", *extra], generator=generator)
         return out
     return run
@@ -82,12 +82,12 @@ def model(reply):
 
 
 def saved(corpus):
-    """The traces in the order they were made."""
+    """The traces of questions, in the order they were made."""
     store = TraceStore(cli.Path("data") / corpus.name / "traces.sqlite")
     with store._open() as db:
         ids = [row[0] for row in db.execute("SELECT trace_id FROM traces ORDER BY rowid")]
     db.close()
-    return [store.read(trace_id) for trace_id in ids]
+    return [trace for trace in map(store.read, ids) if "about" not in trace]
 
 
 @pytest.mark.parametrize("command", EVERY)
@@ -121,6 +121,13 @@ def test_only_post_ask_returns_the_trace_id(corpus, ask):
     assert "trace_id" not in ask("mcp", generator=FakeGenerator(["Three months [1]."]))["body"]
 
 
+def test_the_agents_questions_carry_the_id_of_their_run(corpus, ask):
+    ask("agent", generator=FakeGenerator(["Three months [1]."]))
+    ask("ask", generator=FakeGenerator(["Three months [1]."]))
+    agent, plain = saved(corpus)
+    assert len(agent["run_id"]) == 32 and "run_id" not in plain
+
+
 def test_tracing_can_be_turned_off(corpus, ask):
     cli.Path("config.yaml").write_text("tracing: {enabled: false}", encoding="utf-8")
     result = ask("serve", generator=FakeGenerator(["Three months [1]."]))
@@ -142,7 +149,7 @@ def test_old_traces_are_deleted_when_a_command_starts(corpus, monkeypatch, comma
         pytest.importorskip("mcp", reason="needs the mcp extra")
         shutil.copy(cli.Path(__file__).parents[1] / "travel" / "live.yaml", corpus)
         monkeypatch.setattr("mcp.server.MCPServer.run", lambda server: None)  # no question is asked
-        monkeypatch.setattr("app.agent_run.run", lambda *args: 0)
+        monkeypatch.setattr("app.agent_run.run", lambda *args, **rest: 0)
     words = {"ask": ["Any seats left?"], "agent": ["Alba to Brisa"], "serve": ["--port", "0"]}.get(command, [])
     cli.main([command, str(corpus), *words, "--embedder", "hash"], generator=FakeGenerator())
     assert TraceStore(path).read(old.id) is None

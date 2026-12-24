@@ -6,7 +6,9 @@ from app.answer import ANSWERED, NOT_COVERED, Answer
 from app.cli import main as app_main
 from app.providers import FakeGenerator
 from evals.__main__ import main
-from evals.answers import CORRECT, PARTLY, WRONG, AnswerResult, JudgeError, judge_answer, read_correctness, read_support, summarise
+from evals.answers import (CORRECT, PARTLY, WRONG, AnswerResult, JudgeError, correctness_prompt, judge_answer, read_correctness,
+                           read_support, summarise)
+from evals.common import EvalError
 from evals.refusal import ANSWER, REFUSE, RefusalResult
 
 
@@ -40,6 +42,23 @@ def test_the_two_checks_see_only_what_they_should():
     assert "NOTES" in first and "Sources:" not in first
     assert "NOTES" not in second and "Sources:" in second
     assert result.correct and result.supported is True and result.cited is False
+
+
+def test_the_judge_is_told_the_subject_of_the_corpus(tmp_path):
+    first_line = lambda: correctness_prompt(tmp_path).splitlines()[0]
+    assert first_line() == "You grade answers to questions."
+    settings = tmp_path / "settings.yaml"
+    settings.write_text("live_data: {message: Look}\n", encoding="utf-8")
+    assert first_line() == "You grade answers to questions."
+    settings.write_text("subject: bread baking\n", encoding="utf-8")
+    assert first_line() == "You grade answers to questions about bread baking."
+    for bad in ("subject: ''", "subject: [a, b]", 'subject: "one\\ntwo"'):
+        settings.write_text(bad + "\n", encoding="utf-8")
+        with pytest.raises(EvalError, match="subject must be"):
+            correctness_prompt(tmp_path)
+    settings.write_text("- a list\n", encoding="utf-8")
+    with pytest.raises(EvalError, match="must hold named settings"):
+        correctness_prompt(tmp_path)
 
 
 def test_a_bad_judge_reply_is_tried_once_more_then_reported():
@@ -77,7 +96,7 @@ def test_command_line_never_sends_held_out_questions(tmp_path, capsys):
         "1,How many suitcases?,yes,yes,,luggage: three suitcases,Three\n"
         "2,SECRET question?,yes,yes,yes,luggage: three suitcases,SECRET\n", encoding="utf-8")
     opener = lambda url: (b"Each passenger may carry three suitcases on the train.", "text/plain")
-    (corpus / "settings.yaml").write_text("live_data: {message: Ask., always: [seats left]}\n", encoding="utf-8")
+    (corpus / "settings.yaml").write_text("subject: train luggage\nlive_data: {message: Ask., always: [seats left]}\n", encoding="utf-8")
     for command in (["fetch"], ["snapshot"], ["ingest", "--embedder", "hash"]):
         assert app_main([command[0], str(corpus), "--data-root", data, *command[1:]], opener=opener) == 0
     generator, judge = FakeGenerator(["Three [1]."]), FakeGenerator([grade("partly"), support((True, True))], "judge-model")
@@ -86,4 +105,5 @@ def test_command_line_never_sends_held_out_questions(tmp_path, capsys):
     (saved,) = [json.loads(p.read_text(encoding="utf-8")) for p in output.rglob("answers-*.json")]
     assert [r["id"] for r in saved["results"]] == ["1"] and saved["judge_model"] == "judge-model" and saved["partly"] == 1
     assert "SECRET" not in json.dumps(generator.calls + judge.calls) and saved["publishable"] is False
+    assert "questions about train luggage." in judge.calls[0][0]["content"]
     assert "Q1: partly, supported, cited" in capsys.readouterr().out

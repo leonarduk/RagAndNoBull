@@ -31,14 +31,23 @@ ERROR = "error"  # the status of a question or step that raised an error
 # Names from OpenTelemetry's conventions where it has one, so other tools would recognise them. The rest are ours.
 PROVIDER, MODEL, ERROR_TYPE = "gen_ai.provider.name", "gen_ai.request.model", "error.type"
 INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens"
+TOOL = "gen_ai.tool.name"
 
 TRACE_FIELDS = frozenset({
     "corpus", "entry", "question_characters", "status", "k", "min_score", "search", "embedding_model", "reasoning_effort",
-    "prompt_sha256", "settings_sha256", PROVIDER, MODEL, ERROR_TYPE,
+    "prompt_sha256", "settings_sha256", "about", "golden_id", "run_id", PROVIDER, MODEL, ERROR_TYPE,
 })
-STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE})
+STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE, TOOL, "chosen_by", "outcome", "reason", "looked_up_at"})
+GUARDRAIL_FIELDS = ("check", "decision", "reason", "phrase", "specific_time", "score", "cutoff", "sources", "tool")
 CHUNK_FIELDS = ("rank", "source_id", "start", "end", "content_sha256", "score", "cited")
-_CHUNK = "chunk"
+_CHUNK, _GUARDRAIL = "chunk", "guardrail"
+
+ALLOWED, REFUSED, WARNED = "allowed", "refused", "warned"  # what a guardrail decided
+
+# Every check that records a decision, in the order they run. The report uses it to name the ones that never ran.
+CHECKS = ("live_data", "relevance", "hosted_model", "not_covered", "citations", "community_warning", "lookup_rules")
+
+QUESTION, AGENT_RUN, TOOL_CALL = "question", "agent_run", "tool_call"  # what a trace is about: its "about" field, absent for a question
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (trace_id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ms REAL NOT NULL, fields TEXT NOT NULL);
@@ -46,6 +55,10 @@ CREATE INDEX IF NOT EXISTS traces_by_age ON traces (started_at);
 CREATE TABLE IF NOT EXISTS steps (
     trace_id TEXT NOT NULL REFERENCES traces ON DELETE CASCADE, position INTEGER NOT NULL,
     name TEXT NOT NULL, status TEXT NOT NULL, ms REAL NOT NULL, fields TEXT NOT NULL,
+    PRIMARY KEY (trace_id, position)
+);
+CREATE TABLE IF NOT EXISTS guardrails (
+    trace_id TEXT NOT NULL REFERENCES traces ON DELETE CASCADE, position INTEGER NOT NULL, fields TEXT NOT NULL,
     PRIMARY KEY (trace_id, position)
 );
 CREATE TABLE IF NOT EXISTS chunks (
@@ -60,7 +73,10 @@ class TraceError(Exception):
 
 
 class TraceStore(SpanExporter):
-    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days."""
+    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days.
+
+    The file is only open while something is read or saved, so there is nothing to close. It is made when the first trace is saved.
+    """
 
     def __init__(self, path: str | Path, keep_days: int = 30, now: Callable[[], int] = time.time_ns, timeout: float = 2):
         """timeout is how many seconds to wait while another process is writing."""
@@ -92,13 +108,15 @@ class TraceStore(SpanExporter):
         except (sqlite3.Error, OSError) as exc:
             print(f"warning: old traces were not deleted: {exc}", file=sys.stderr)
 
-    def recent(self, limit: int) -> tuple[list[dict], int]:
-        """The newest traces, newest first, and how many there are in all."""
+    def recent(self, limit: int, about: str | tuple[str, ...] = QUESTION) -> tuple[list[dict], int]:
+        """The newest traces about questions, or about the kinds named, newest first, and how many there are in all."""
+        about = (about,) if isinstance(about, str) else about
+        chosen = f"FROM traces WHERE coalesce(json_extract(fields, '$.about'), 'question') IN ({', '.join('?' * len(about))})"
         with self._reading() as db:
             if db is None:
                 return [], 0
-            ids = [row[0] for row in db.execute("SELECT trace_id FROM traces ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,))]
-            [total] = db.execute("SELECT count(*) FROM traces").fetchone()
+            ids = [row[0] for row in db.execute(f"SELECT trace_id {chosen} ORDER BY started_at DESC, rowid DESC LIMIT ?", (*about, limit))]
+            [total] = db.execute(f"SELECT count(*) {chosen}", about).fetchone()
         return [trace for trace in map(self.read, ids) if trace], total
 
     def find(self, start: str) -> list[str]:
@@ -106,6 +124,37 @@ class TraceStore(SpanExporter):
         with self._reading() as db:
             found = db.execute("SELECT trace_id FROM traces WHERE substr(trace_id, 1, ?) = ?", (len(start), start.lower())) if db else []
             return [row[0] for row in found]
+
+    def find_runs(self, start: str) -> list[str]:
+        """The full ids of the agent runs that begin with these characters."""
+        with self._reading() as db:
+            found = db.execute("SELECT DISTINCT json_extract(fields, '$.run_id') AS run FROM traces WHERE substr(run, 1, ?) = ?",
+                               (len(start), start.lower())) if db else []
+            return [row[0] for row in found]
+
+    def run(self, run_id: str) -> list[dict]:
+        """Every trace of one agent run: the run itself first, then its questions in the order they were asked."""
+        with self._reading() as db:
+            ids = [row[0] for row in db.execute("SELECT trace_id FROM traces WHERE json_extract(fields, '$.run_id') = ? "
+                                                "ORDER BY started_at, rowid", (run_id,))] if db else []
+        traces = [trace for trace in map(self.read, ids) if trace]
+        return sorted(traces, key=lambda trace: trace.get("about") != AGENT_RUN)
+
+    def guardrail_counts(self) -> tuple[list[tuple[str, str, str, int]], int, int]:
+        """(check, decision, reason, count) for every guardrail, in the order the checks run. Then how many traces hold
+        decisions, and how many there are in all: older ones and failures before the first check hold none."""
+        with self._reading() as db:
+            if db is None:
+                return [], 0, 0
+            [total] = db.execute("SELECT count(*) FROM traces").fetchone()
+            if not _has_guardrails(db):
+                return [], 0, total
+            [held] = db.execute("SELECT count(DISTINCT trace_id) FROM guardrails").fetchone()
+            rows = db.execute("""
+                SELECT json_extract(fields, '$.check') AS name, json_extract(fields, '$.decision') AS decision,
+                       json_extract(fields, '$.reason') AS reason, count(*) AS n
+                FROM guardrails GROUP BY name, decision, reason ORDER BY decision, n DESC, reason""").fetchall()
+        return sorted(rows, key=lambda row: CHECKS.index(row[0]) if row[0] in CHECKS else len(CHECKS)), held, total
 
     @contextmanager
     def _reading(self) -> Iterator[sqlite3.Connection | None]:
@@ -128,10 +177,11 @@ class TraceStore(SpanExporter):
                 return None
             steps = db.execute("SELECT name, status, ms, fields FROM steps WHERE trace_id = ? ORDER BY position", (trace_id,))
             chunks = db.execute("SELECT fields FROM chunks WHERE trace_id = ? ORDER BY position", (trace_id,))
+            guardrails = db.execute("SELECT fields FROM guardrails WHERE trace_id = ? ORDER BY position", (trace_id,)) if _has_guardrails(db) else []
             started_at = datetime.fromtimestamp(trace[0] / 1e9, timezone.utc).isoformat(timespec="milliseconds")
             return {"trace_id": trace_id, "started_at": started_at, "ms": trace[1], **json.loads(trace[2]),
                     "steps": [{"name": name, "status": status, "ms": ms, **json.loads(fields)} for name, status, ms, fields in steps],
-                    "chunks": [json.loads(fields) for fields, in chunks]}
+                    "guardrails": [json.loads(fields) for fields, in guardrails], "chunks": [json.loads(fields) for fields, in chunks]}
 
     def _open(self) -> sqlite3.Connection:
         """A new connection each time, because SQLite connections cannot be shared between threads."""
@@ -148,19 +198,26 @@ class TraceStore(SpanExporter):
 
     def _save(self, root: ReadableSpan, steps: Sequence[ReadableSpan]) -> None:
         trace_id = format_trace_id(root.context.trace_id)
-        chunks = [event.attributes for event in root.events if event.name == _CHUNK]
+        chunks, guardrails = ([event.attributes for event in root.events if event.name == name] for name in (_CHUNK, _GUARDRAIL))
         with closing(self._open()) as db, db:
             db.execute("INSERT INTO traces VALUES (?, ?, ?, ?)",
                        (trace_id, root.start_time, _ms(root), _allowed(root.attributes, TRACE_FIELDS)))
             db.executemany("INSERT INTO steps VALUES (?, ?, ?, ?, ?, ?)",
                            [(trace_id, position, step.name, ERROR if step.status.status_code is StatusCode.ERROR else "ok",
                              _ms(step), _allowed(step.attributes, STEP_FIELDS)) for position, step in enumerate(steps)])
+            db.executemany("INSERT INTO guardrails VALUES (?, ?, ?)",
+                           [(trace_id, position, _allowed(row, GUARDRAIL_FIELDS)) for position, row in enumerate(guardrails)])
             db.executemany("INSERT INTO chunks VALUES (?, ?, ?)",
                            [(trace_id, position, _allowed(chunk, CHUNK_FIELDS)) for position, chunk in enumerate(chunks)])
             self._delete_old(db)  # here too, so that a server left running for months keeps to the limit
 
     def _delete_old(self, db: sqlite3.Connection) -> None:
         db.execute("DELETE FROM traces WHERE started_at < ?", (self.now() - self._keep,))
+
+
+def _has_guardrails(db: sqlite3.Connection) -> bool:
+    """False for a file last written before guardrails were recorded. Reading must not add the table."""
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'guardrails'").fetchone())
 
 
 def _ms(span: ReadableSpan) -> float:
@@ -195,11 +252,22 @@ class Trace:
         finally:
             span.end(self._time())
 
+    @contextmanager
+    def lookup(self, tool: str | None, chosen_by: str) -> Iterator[Span]:
+        """One call to a tool, as a step. Its inputs and its reply are left out, because they say where and when someone travels."""
+        with self.step("lookup") as step:
+            step.set_attributes(_present({TOOL: tool, "chosen_by": chosen_by}))
+            yield step
+
     def set(self, **fields) -> None:
         self._root.set_attributes(_present(fields))
 
     def add_chunk(self, **fields) -> None:
         self._root.add_event(_CHUNK, _present(fields), self._time())
+
+    def guardrail(self, check: str, decision: str, reason: str, **numbers) -> None:
+        """What one safety check decided, also when it let the question through. The reason is a fixed code, never free text."""
+        self._root.add_event(_GUARDRAIL, _present({"check": check, "decision": decision, "reason": reason, **numbers}), self._time())
 
     def found(self, chunks: Sequence) -> None:
         """The chunks in use now, in order. The last call is the one saved, also when a later step fails."""
@@ -247,6 +315,13 @@ def record_tokens(step: Span, usage: Mapping | None) -> None:
     for field, key in ((INPUT_TOKENS, "prompt_tokens"), (OUTPUT_TOKENS, "completion_tokens")):
         if isinstance(count := (usage or {}).get(key), int):  # only numbers: the server decides what is in here
             step.set_attribute(field, count)
+
+
+def record_lookup(step: Span, result: Mapping | None) -> None:
+    """How a lookup went and when its data was looked up, from what the tool returned."""
+    result = result or {}
+    found = {"outcome": result.get("status"), "looked_up_at": (result.get("source") or {}).get("looked_up_at")}
+    step.set_attributes({name: value for name, value in found.items() if isinstance(value, str)})
 
 
 def _present(fields: Mapping) -> dict:

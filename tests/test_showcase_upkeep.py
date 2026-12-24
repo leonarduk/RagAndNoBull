@@ -78,7 +78,7 @@ def test_a_source_that_was_taken_out_is_named_too(run):
     sources = run.corpus / "sources.yaml"
     sources.write_text("\n".join(line for line in sources.read_text(encoding="utf-8").splitlines() if "id: wiki" not in line), encoding="utf-8")
     code, health = run("refresh")
-    assert code == 0 and "wiki (1 line)" in health["notes"][0]
+    assert code == 0 and "wiki (removed)" in health["notes"][0]
 
 
 def test_only_a_web_address_can_be_watched():

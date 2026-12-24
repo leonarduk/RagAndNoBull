@@ -10,6 +10,8 @@ import sys
 import traceback
 from pathlib import Path
 
+import yaml
+
 from app.fetch import FetchError, Opener
 from app.golden import GoldenError
 from app.live_data import LiveDataError
@@ -17,7 +19,7 @@ from app.providers import Config, ConfigError, ProviderError, check_role, load_c
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
 from app.sources import SourceError, corpus_raw_dir
-from app.store import StoreModelMismatch
+from app.store import StoreError
 from evals.common import EvalError
 from showcase import release as releases, upkeep
 from showcase.release import Release, ReleaseError
@@ -27,8 +29,8 @@ from showcase.service import Models, Service, paid_models
 from showcase.settings import load_page
 from showcase.spending import Ledger
 
-ERRORS = (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, SourceError, StoreModelMismatch,
-          EvalError, ReleaseError, FetchError)
+ERRORS = (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, SourceError, StoreError,
+          EvalError, ReleaseError, FetchError, yaml.YAMLError)
 
 
 def _parser() -> argparse.ArgumentParser:

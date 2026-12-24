@@ -43,10 +43,14 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Answer eval and its first run (Week 2) | Provisional | `evals/answers.py`; `README.md`: 20/29 correct and 20/30 fully supported, by the judge's marking. No person has checked the verdicts (rule 9) |
 | Source-conflict rule (Session 4) | Complete | `community: true` in `sources.yaml`, applied in `app/answer.py`; tried by hand, not scored |
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
-| Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-4) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 12 ms per question. `python -m app traces` shows why each was answered or refused |
+| Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-8 and 12) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 15 ms per question. `python -m app traces` shows why each was answered or refused, `--guardrails` counts what each check decided, and `--lookups` lists agent runs and tool calls |
+| Audit trail (Weeks 7-9, tasks 9-11) | Complete, with three choices awaiting the owner | `app/audit.py`: each action the agent asks for is recorded before it happens, and does not happen if that fails; `python -m app audit` shows who allowed what. Provisional: who acted, how long files are kept, and no more run log (`DECISIONS.md`) |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default; (5) 5 passages instead of 10, no clear effect, 10 stays; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept; (7) a second check on each answer by the local model, two wordings, neither passed |
-| pgvector store, swap test (Week 2) | Not started |  |
-| CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
+| Swap test on a second subject (Week 2) | Complete | `python-docs/`; `README.md`: one code change was needed, for the judge's wording |
+| pgvector store (Week 2) | Complete | `app/store_pgvector.py`: optional; same contract tests and same retrieval scores as SQLite |
+| CI quality gate (Week 3) | Built | `evals/gate.py`; not yet run on GitHub |
+| README summary, write-up, skills map and video script (Week 3) | Complete | `README.md`, `docs/write-up.md`, `docs/demo-video.md` |
+| Held-out run and demo recording (Week 3) | Waiting for the owner | The held-out run comes after everything else is merged |
 
 ## Rules and design decisions
 
@@ -64,7 +68,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 **Design decisions**
 
-- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI and AWS Bedrock follow in Weeks 4-6. Model names live in configuration, never in code.
+- **Providers:** named profiles (base URL, model, key from an environment variable) assigned to the roles embed, generate and judge. One OpenAI-compatible client covers LM Studio, DeepSeek and Ollama's embeddings; chat with Ollama uses its own API, which can refuse a prompt that is too long. Azure OpenAI uses the same client (`api: azure`, [setup](docs/azure.md)); AWS Bedrock is set aside. Model names live in configuration, never in code.
 - **Hardware:** 32 GB RAM, 8 GB VRAM. Run a 4-bit 7-9B generator on the GPU, embeddings on the CPU, and a hosted judge on public data only.
 - **Vector store:** a small interface (add chunks, top-k search with optional filters, list sources, delete a source). SQLite with numpy exact cosine search first; pgvector (Docker) added in Week 2. Both must pass the same contract tests and evals.
 - **Corpus is configuration:** each corpus is a top-level folder (`travel/` first) holding its `sources.yaml`, golden set and settings, such as the live-data word list. `app/` and `evals/` must not depend on any one corpus; a new corpus should need a new folder and no code changes.
@@ -76,7 +80,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 
 ## Repo layout
 
-Sixteen modules in `app/` are built, plus the retrieval, refusal and answer evals in `evals/`; pgvector is still planned.
+Sixteen modules in `app/` are built, plus the retrieval, refusal and answer evals in `evals/`.
 
 **Built**
 
@@ -94,14 +98,17 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `app/answer.py` | Builds the prompt, asks the model, and checks its citations; an answer that cites nothing, or a source it was not given, is rejected |
 | `app/api.py` | `POST /ask` over the standard library's HTTP server: checks the request and returns the answer, its sources or the refusal as JSON; listens on this computer only |
 | `app/live_data.py`, `travel/settings.yaml` | Word check for live-data questions: the code recognises days, dates and times; each corpus lists its own subjects and message |
-| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `weather_forecast` and `ask_documents` |
+| `app/mcp_server.py` | `python -m app mcp <corpus>`: MCP server over stdin and stdout with `train_times`, `train_status`, `weather_forecast` and `ask_documents` |
 | `app/agent_run.py`, `app/agent.py`, `app/form.py`, `app/report.py` | `python -m app agent <corpus> <request>`: confirms a trip, lets the model choose lookups, adds missed ones and builds the report |
-| `app/approval.py` | The gate: shows an action, asks, and does only that after a yes |
+| `app/audit.py` | The audit trail: a file a year in `data/<corpus>/audit/` that can only be added to, each record holding a checksum of the one before |
+| `app/audit_text.py` | Shows the audit trail in plain words, for `python -m app audit` |
+| `app/approval.py` | The gate: shows an action, asks, and does only that after a yes. Each step is in the audit trail before the next one happens |
 | `app/agent_settings.py`, `travel/agent.yaml` | The agent's form and checklist for each corpus |
 | `app/live.py`, `travel/live.yaml` | What the live lookups share: loading each source's address, licence and credit, and a download with size and time limits |
 | `app/gtfs.py`, `app/train_times.py` | Reads a GTFS timetable; looks up direct trains, keeping the timetable for 24 hours |
+| `app/train_status.py` | Adds today's delays and cancellations to the timetable; fails when the live feed and the timetable do not match |
 | `app/weather.py` | Looks up the forecast for one place and day |
-| `app/trace.py` | Traces of each question, made with OpenTelemetry and saved to SQLite: `TraceStore` saves, reads and deletes by age, and keeps only a fixed list of fields |
+| `app/trace.py` | Traces of each question, made with OpenTelemetry and saved to SQLite: `TraceStore` saves, reads and deletes by age, and keeps only a fixed list of fields. It also holds what each guardrail decided, with a fixed reason code |
 | `app/trace_text.py` | Shows saved traces in plain words, for `python -m app traces` |
 | `app/store.py` | `Store` interface and `SQLiteStore`; refuses an index built with a different embedding model |
 | `app/ingest.py` | Source to chunks to embeddings to store; re-ingesting replaces a source; a failed embed leaves the index unchanged |
@@ -110,6 +117,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `evals/answers.py` | `python -m evals <corpus> answers`: a second model judges whether each answer is right and whether its sources support it |
 | `evals/agent.py`, `travel/agent_trips.yaml` | `python -m evals.agent <corpus>`: how well the model reads invented trips and chooses lookups |
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
+| `evals/gate.py`, `travel/ci/` | `python -m evals.gate <corpus>`: the retrieval check in CI, on committed text and saved vectors; `--build` makes them again |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
 | `tests/` | 437 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
@@ -119,8 +127,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 
 **Planned**
 
-- A pgvector `Store` implementation behind the same contract tests (Week 2).
-- A `.github/` workflow running the eval subset and the quality gate (Week 3).
+- Nothing from Weeks 1-3: what is left there needs the owner (see Status at a glance).
 
 ## Eval design rules
 
@@ -193,8 +200,8 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 - Retrieval metrics: recall@k and MRR. Answer metrics: faithfulness (every claim supported by retrieved text), answer relevance, citation correctness. All reported with intervals (rule 2).
 - LLM-as-judge for some answer metrics, hand-checked as in rule 9.
 - Track latency and cost per query next to quality.
-- Add the pgvector store (Docker) as a second `Store` implementation. Run the same contract tests and evals on both. At a few thousand chunks with exact search, both should return the same results, so expect the comparison to show latency only; the value is the contract-test discipline, not a quality finding. Cut this first if time runs short.
-- Swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design. Cut this second.
+- **Done:** add the pgvector store (Docker) as a second `Store` implementation. Run the same contract tests and evals on both. At a few thousand chunks with exact search, both should return the same results, so expect the comparison to show latency only; the value is the contract-test discipline, not a quality finding. Cut this first if time runs short.
+- **Done:** swap test: run the pipeline on a tiny second corpus of 3-4 documents. If that needs code changes beyond sources and a golden set, fix the design. Cut this second.
 - Cut order if time runs short: pgvector, then the swap test, then the reranker. Protect the verified golden set, the baseline and the intervals first.
 - Hybrid keyword retrieval and a reranker may need a dependency or a hand-rolled BM25. Ask before adding one (hard rule 5); record the choice in `DECISIONS.md`.
 - Experiments, one change at a time, each its own commit and results-table row: (1) add the page title and heading to the embedded text; (2) chunk size and overlap, at least three settings at a fixed context budget; (3) hybrid keyword plus vector retrieval; (4) a reranker; (5) top-k and context size; (6) prompt wording for refusals and for stating the source date. Start with (1): only the chunk text is embedded today, and the Spain and Portugal passport rules are nearly identical, so Q1 and Q17 may retrieve the wrong country. **(1) is done:** no clear effect. It ranks the right country higher, but crowds out other pages a question also needs. Worth another look together with (3) or (4), as an experiment of its own. **(2) is done:** 400/50, 1200/150 and 800/200 were no better than 800/100 at equal text. **(3) is done:** no clear effect. Everyday question words such as "my" and "holder" are rare in these formal pages, so BM25 overrates them; leaving out common question words would be a separate experiment. **(4) is done:** no clear effect. More questions had every passage in the top 3 (22 of 29, up from 17), but two refusal outcomes got worse. **(5) is done:** no clear effect. Right results fell from 26 to 20 of 33 with 5 passages, and to 21 with the reranker, mostly on questions that had all their evidence.
@@ -204,14 +211,14 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 
 ### Week 3: CI, hardening, write-up (about 6 hours)
 
-- Eval run in CI: gate on retrieval only. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
-- Failure handling: empty retrieval, malformed documents, model errors, timeouts.
+- **Built:** eval run in CI: gate on retrieval only. The snapshot has 11 pages and 23 questions. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
+- **Done:** failure handling: empty retrieval, malformed documents, model errors, timeouts (`tests/test_failures.py`).
 - **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
-- README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
-- One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
-- A 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
-- A skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
+- **Done:** README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
+- **Done:** one-page write-up (`docs/write-up.md`): problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
+- **Script ready** (`docs/demo-video.md`), recording not done: a 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
+- **Done:** a skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
 
 ### Learning as we go (every piece of work from now on)
 
@@ -226,9 +233,9 @@ Scale this to the change. A small fix or a documentation change needs none of it
 
 ### Beyond Week 3
 
-Weeks 4-6 add an MCP server, an approval-gated agent and an Azure and Bedrock port on synthetic data. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
+Weeks 4-6 add an MCP server, an approval-gated agent and an Azure port on synthetic data. The Bedrock port was **set aside by the owner on 23 December 2026**, so it is not part of finishing Weeks 4-6. Weeks 7-9 add tracing, audit trails and guardrail logging ([plan](docs/plan-weeks-7-9.md)). Weeks 10-12 make the project a live showcase. All of it is part of this repo’s plan, and each piece needs the owner's go-ahead.
 
-**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). Next is the Azure and Bedrock port, which needs accounts, keys and a spending limit from the owner.
+**Built so far in Weeks 4-6 (22 December 2026):** the MCP server and the approval-gated agent ([design and results](docs/agent-design.md)). **Built, not run (23 December 2026):** the Azure OpenAI profile, tested offline only. A live run needs an account, a key and a spending limit from the owner: see [docs/azure.md](docs/azure.md).
 
 **Early private demo (straight after Week 3).** Put the smallest version that works online, for the owner only, so that hosting problems show up early. It needs a hosted model and must meet the first three conditions under "Before anything goes public".
 
@@ -256,7 +263,7 @@ Keep the page plain. The showcase is the evidence, not the design.
 
 - **Built (22 December 2026):** train times from Renfe's open data and weather from Open-Meteo. Each source's terms, cost and limits, and the design, are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md). **Needs owner check:** compare one day's Madrid to Seville trains with Renfe's website.
 - **Not available:** fares, because no open source was found, so the train price above is still refused.
-- **Next:** today's delays and cancellations.
+- **Built (23 December 2026):** today's delays and cancellations, from Renfe's open live feed. **Needs owner check:** compare one delay with Renfe's website.
 - **Sources:** prefer official APIs and open data. Do not scrape a site whose terms forbid it.
 - **Read-only:** lookups only, with no booking, payment or login. Keys stay in environment variables.
 - **Still cited:** show the source and the time of the lookup, kept apart from answers based on stored documents. If a lookup fails, refuse as now.
@@ -312,11 +319,11 @@ Eight items are open. Items 1, 2, 4 and 9 need the owner, and the agent can take
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. **Done:** tested k for the answer step in experiment (5). `ask` stays at 10.
-4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
+4. Owner: approve or change the proposed value in rule 9 (30 hand-checks).
 5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported. Experiment (6): two prompt wordings fixed Q17 but made Q26 and Q44 worse, so it needs a fix that does not touch the shared prompt. Experiment (7), a second check by the same local model, failed before it reached Q17. Experiment (5): 5 passages fixed Q17 but made more answers worse.
 6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (6), prompt wording, fixed Q16 at a cost to other answers and never fixed Q9 or Q20. Experiment (4), a reranker, fixed none of them and broke Q13 and Q33. Experiment (7), a second check by the same local model, failed before it reached Q9 and Q16. Experiment (5): 5 passages fixed Q16 but not Q9, and gave Q20 a wrong answer.
 7. Agent, Week 2: answers that apply the rule for one train type or group of travellers to another (Q5, Q12 and Q47).
-8. Agent, Week 2: pgvector store and the second-corpus swap test.
+8. **Done:** pgvector store and the second-corpus swap test.
 9. Owner, before the private demo: choose where to host it, which hosted model answers, and the monthly spending cap.
 
 **Risks**

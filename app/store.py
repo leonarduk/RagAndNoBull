@@ -11,6 +11,7 @@ import json
 import sqlite3
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from functools import wraps
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -19,7 +20,11 @@ import numpy as np
 Filters = Mapping[str, Any]  # key -> value, or a list/tuple/set of accepted values; keys are source_id or metadata keys
 
 
-class StoreModelMismatch(Exception):
+class StoreError(Exception):
+    """The index cannot be opened or read."""
+
+
+class StoreModelMismatch(StoreError):
     """The index was built with a different embedding model: re-index instead of mixing vectors."""
 
 
@@ -91,12 +96,46 @@ def _unit(vector: np.ndarray) -> np.ndarray:
     return vector / norm if norm else vector
 
 
+def _clear_errors(method):
+    """Turns a database error into one that says what to do. Deleting is advised only for a file that is not a sound database."""
+    @wraps(method)
+    def run(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except sqlite3.DatabaseError as exc:
+            damaged = "malformed" in str(exc) or "not a database" in str(exc)
+            advice = "The file is damaged: delete it and run ingest again" if damaged else "Check that no other program is using it"
+            raise StoreError(f"the index {self._path} failed: {exc}. {advice}") from exc
+    return run
+
+
 class SQLiteStore(Store):
     def __init__(self, path: str | Path, embedding_model: str):
-        self.embedding_model = embedding_model
+        self.embedding_model, self._path = embedding_model, path
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._dim: int | None = None
         self._db = sqlite3.connect(str(path))
+        try:
+            self._prepare()
+        except StoreError:
+            self._db.close()
+            raise
+        self._cache: tuple[np.ndarray, list[int], list[str], list[dict]] | None = None
+
+    @_clear_errors
+    def _prepare(self) -> None:
+        self._create_tables()
+        stored = self._get_meta("embedding_model")
+        if stored is None:
+            self._set_meta("embedding_model", self.embedding_model)
+        elif stored != self.embedding_model:
+            raise StoreModelMismatch(
+                f"index was built with embedding model '{stored}', not '{self.embedding_model}': re-index into a new store"
+            )
+        self._dim = int(self._get_meta("dim")) if self._get_meta("dim") else None
+
+    def _create_tables(self) -> None:
         self._db.executescript(
             """
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -111,16 +150,6 @@ class SQLiteStore(Store):
             );
             """
         )
-        stored = self._get_meta("embedding_model")
-        if stored is None:
-            self._set_meta("embedding_model", embedding_model)
-        elif stored != embedding_model:
-            self._db.close()
-            raise StoreModelMismatch(
-                f"index was built with embedding model '{stored}', not '{embedding_model}': re-index into a new store"
-            )
-        self._dim: int | None = int(self._get_meta("dim")) if self._get_meta("dim") else None
-        self._cache: tuple[np.ndarray, list[int], list[str], list[dict]] | None = None
 
     # ------------------------------------------------------------ meta helpers
     def _get_meta(self, key: str) -> str | None:
@@ -132,6 +161,7 @@ class SQLiteStore(Store):
             self._db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
 
     # ------------------------------------------------------------ interface
+    @_clear_errors
     def add_chunks(self, chunks: Sequence[NewChunk]) -> int:
         if not chunks:
             return 0
@@ -166,6 +196,7 @@ class SQLiteStore(Store):
             self._cache = (matrix, [r[0] for r in rows], [r[1] for r in rows], [json.loads(r[2]) for r in rows])
         return self._cache
 
+    @_clear_errors
     def search(self, query, k: int = 5, filters: Filters | None = None) -> list[SearchHit]:
         if k <= 0:
             return []
@@ -193,6 +224,7 @@ class SQLiteStore(Store):
             hits.append(SearchHit(ids[position], sources[position], row[0], row[1], metadata[position], float(scores[position])))
         return hits
 
+    @_clear_errors
     def list_sources(self) -> list[SourceInfo]:
         rows = self._db.execute(
             """
@@ -205,6 +237,7 @@ class SQLiteStore(Store):
         ).fetchall()
         return [SourceInfo(source_id, count, json.loads(meta)) for source_id, count, meta in rows]
 
+    @_clear_errors
     def delete_source(self, source_id: str) -> int:
         with self._db:
             removed = self._db.execute("DELETE FROM chunks WHERE source_id = ?", (source_id,)).rowcount
@@ -212,6 +245,7 @@ class SQLiteStore(Store):
             self._cache = None
         return removed
 
+    @_clear_errors
     def count(self) -> int:
         return self._db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
 
