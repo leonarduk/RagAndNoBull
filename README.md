@@ -217,7 +217,7 @@ python -m showcase score travel
 python -m showcase serve travel
 ```
 
-It holds only sources whose licence is verified, limits each visitor, saves no question, and closes when a monthly spending cap is reached. How it works and what to set before hosting it: [docs/showcase.md](docs/showcase.md).
+It holds only sources whose licence is verified, limits each visitor, saves no question, and closes when a monthly spending cap is reached. Checks for changed sources and falling quality are built too, with their schedules switched off. How it works and what to set before hosting it: [docs/showcase.md](docs/showcase.md).
 
 ## Decisions
 

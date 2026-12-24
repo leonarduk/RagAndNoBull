@@ -81,7 +81,8 @@ def current(root: Path, corpus: str) -> Release:
 
 
 def use(root: Path, release: Release, keep: int = 3) -> None:
-    """Make this release the one in use, and delete all but the newest few."""
+    """Make this release the one in use, and delete all but the newest few. A question that is being answered has already
+    opened its index, and the release it uses is among those kept."""
     write_json(root / "current.json", {"release": release.name})
     others = sorted((path for path in (root / "releases").iterdir() if path.name != release.name), key=lambda path: path.stat().st_mtime)
     for path in others[: max(0, len(others) - keep + 1)]:

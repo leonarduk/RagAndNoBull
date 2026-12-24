@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -15,7 +17,8 @@ from app.rag import RetrievalError, describe_search
 from app.sources import community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore
 from app.snapshot import file_hash
-from app.trace import MODEL, PROVIDER, TraceStore, Tracing
+from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
+from showcase.evidence import explain, track_record
 from showcase.release import Release, current
 from showcase.settings import Credit, Page, Serving, load_page, load_serving, prices_for
 from showcase.spending import Ledger, metered
@@ -57,8 +60,9 @@ class Service:
         self.keep_days = config.keep_traces_days
         self.traces = TraceStore(root / "traces.sqlite", config.keep_traces_days)
         self.traces.delete_old()
-        self.saves_traces = config.tracing
-        self.tracing = Tracing(self.traces if config.tracing else None)
+        if not config.tracing:
+            raise ConfigError("the public page explains each answer from its trace: set 'tracing: enabled' to true in config.yaml")
+        self.tracing = Tracing(self.traces)
         self._check(current(root, self.corpus))
 
     def _check(self, release: Release) -> None:
@@ -101,12 +105,22 @@ class Service:
         return self.ledger.is_open()
 
     def reply(self, answer: Answer) -> dict:
-        """What the page is sent: the API's reply with the credit that each source's licence asks for."""
+        """What the page is sent: the API's reply, the credit that each source's licence asks for, and how it came about."""
         body = answer_json(answer)
         for source in body["sources"]:
             source.update(self._credit(source["licence"], source["url"]))
         body["notes"] = sorted({note for source in body["sources"] if (note := self.page.credits[source["licence"]].answer_note)})
+        body["evidence"] = self._evidence(answer)
+        body["track_record"] = track_record(answer.status, current(self.root, self.corpus).read("scores.json"))
         return body
+
+    def _evidence(self, answer: Answer) -> dict | None:
+        """A trace that cannot be saved or read must not cost the visitor the answer."""
+        try:
+            return explain(self.traces.read(answer.trace_id), answer.chunks, self._credit)
+        except (TraceError, LookupError, TypeError, ValueError, AttributeError) as exc:
+            print(f"warning: no explanation for this answer: {type(exc).__name__}", file=sys.stderr)
+            return None
 
     def _credit(self, licence: str, url: str) -> dict:
         credit: Credit = self.page.credits[licence]
@@ -123,16 +137,24 @@ class Service:
             "sources": [{"title": entry.title, "url": entry.url, "publisher": entry.publisher, "licence": entry.licence,
                          "community": entry.community, "retrieved_on": read_meta(raw_dir, entry.id)["retrieved_on"],
                          **self._credit(entry.licence, entry.url)} for entry in load_sources(release.corpus_dir / "sources.yaml")],
-            "sources_left_out": details["sources_left_out"], "scores": release.read("scores.json"),
+            "check": self._last_check(), "sources_left_out": details["sources_left_out"], "scores": release.read("scores.json"),
         }
+
+    def _last_check(self) -> dict | None:
+        """Only the date and the result: the details name golden questions and failures."""
+        path = self.root / "health.json"
+        try:
+            found = json.loads(path.read_text(encoding="utf-8"))
+            return {"on": found["checked_at"], "ok": found["ok"]}
+        except (OSError, ValueError, KeyError):  # never checked, or damaged: "watch" raises an alert for both
+            return None
 
     def _privacy(self) -> str:
         hosted = sorted({client.assignment.profile.name for client in (self.models.embedder, self.models.generator) if is_hosted(client)})
         where = (f"Your question is sent to an AI service run by another company ({', '.join(hosted)})." if hosted
                  else "Your question is answered by an AI model on this server.")
-        saved = (f"For {self.keep_days} days we keep the time, the question's length, which pages were used and what each of our safety "
-                 "checks decided, with the word on our list that matched, if one did. That can hint at the topic."
-                 if self.saves_traces else "We keep no record of it.")
+        saved = (f"For {self.keep_days} days we keep the time, the question's length, which passages were used and what each of our safety "
+                 "checks decided, with the word on our list that matched, if one did. That can hint at the topic.")
         return (f"{where} Don't include names, passport numbers, bookings or anything else personal. We don't save your question or its "
                 f"answer. {saved} To limit how many questions each visitor asks, a scrambled form of your network address is held in "
                 "memory for up to a day.")
