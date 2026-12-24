@@ -278,6 +278,34 @@ To repeat the outcome scores, run `python -m evals travel refusal -k 5`, with an
 - **Limits:** 27 of the 104 calls took over 12 seconds, probably because other work was using the model. Those verdicts are kept. Each wording had already missed a mark in its first run, on replies checked at normal speed. No person has checked the labels: 18 of the 26 rest only on Claude's reading, including all eight bad Q44 replies. Without Q44's bad replies, both wordings still miss the mark for Q12.
 - **Setup:** `qwen3.5:9b`, temperature 0, thinking off, through Ollama's own address, which gives an error if a prompt is too long. The longest was 2,394 tokens. Snapshot and golden set as for experiment 4.
 
+### Second subject: first run, before any fix (23 December 2026)
+
+Can the service take on a new subject with only a new folder? `python-docs/` holds four pages of Python documentation and 12 questions: 8 with an answer, 4 that should be refused. The pass rule was fixed before the first download, and nothing in `app/` or `evals/` was changed for this run.
+
+**Every step ran:** download, snapshot, passage check, indexing, search, `ask`, the web endpoint, and the retrieval and refusal evals. **It is not a clean pass**, because the answer eval's judge is told it is grading "travel rules" (`evals/answers.py`). That eval sends replies to a paid model and was not run.
+
+**Fixed since:** the subject is now a line in each corpus's `settings.yaml`. Travel's judge gets exactly the same instructions as before, so its scores still stand. The other problems below are not fixed.
+
+| Measure | Result |
+|---|---|
+| Every passage found, k=5 / k=10 | 4/8 / 7/8 |
+| Refused when it should be | 4/4 |
+| Wrongly refused | 0/8 |
+
+With so few questions these scores show that the evals work on a new subject, not how good the answers are.
+
+What the run showed:
+
+- **One wrong answer.** Q8 asks which versions first included `zoneinfo` and `tomllib`. The passage saying `tomllib` was added in 3.11 was not in the top 10, and the model said 3.14, from a deprecation note.
+- **An option from an example script.** For a virtual environment without pip, the reply gave the right `--without-pip`, but first offered `--no-pip`, which belongs to a sample script on the page and not to `venv`.
+- **Code examples lose their indentation** when a page is converted to text, which can break Python code.
+- **Page footers and "¶" marks are indexed**, because these pages have no `<main>` element. The footer includes a build time, so a new download can differ when the content has not changed.
+- **The 0.65 cut-off is set per model, not per subject.** It fitted here: the lowest best match for an answerable question was 0.70. Two of the three questions the pages do not cover fell below it (0.60 and 0.62); the model itself refused the third (0.68).
+
+The train, weather and trip-agent tools are for travel only and were not part of this test.
+
+Setup: code at `e146e24`, snapshot `25389f018e82`, golden set `492f8ce61b10`, `nomic-embed-text` and `qwen3.5:9b` through Ollama, 10 passages.
+
 ### Run 0: retrieval baseline (21 December 2026)
 
 How often search returns the passages needed to answer a question. A passage counts as found only if the top `k` chunks cover all of it.
