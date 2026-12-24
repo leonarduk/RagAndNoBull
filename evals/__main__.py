@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import yaml
+
 from app.cli import configured_reranker, embedder_and_index, open_index
 from app.golden import GoldenError
 from app.live_data import LiveDataError
@@ -14,7 +16,7 @@ from app.providers import ConfigError, Generator, ProviderError, build_generator
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
 from app.sources import SourceError
-from app.store import StoreModelMismatch
+from app.store import StoreError
 from evals import answers, refusal, retrieval
 from evals.common import EvalError
 
@@ -40,8 +42,8 @@ def main(argv: list[str] | None = None, generator: Generator | None = None, judg
         parser.error(f"the {args.suite} eval takes one value for -k")
     try:
         return _run(args, generator, judge)
-    except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch,
-            SourceError, EvalError) as exc:
+    except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreError,
+            SourceError, EvalError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

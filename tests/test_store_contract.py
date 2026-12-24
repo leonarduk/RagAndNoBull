@@ -1,4 +1,4 @@
-"""Contract tests every Store implementation must pass (SQLite now, pgvector in Week 2)."""
+"""Contract tests every Store implementation must pass (SQLite, and pgvector with `pytest -m service`)."""
 import numpy as np
 import pytest
 
@@ -58,6 +58,28 @@ def test_filters_by_source_and_metadata(store_factory):
     assert store.search(query("passport"), filters={"licence": "nope"}) == []
 
 
+def test_filters_match_lists_missing_keys_and_several_conditions(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk("a", 0, "one", year=2026), chunk("b", 0, "two", year=2027), chunk("c", 0, "three")])
+    found = lambda **filters: {h.source_id for h in store.search(query("one"), k=10, filters=filters)}
+    assert found(year=[2026, 2027]) == {"a", "b"} and found(year="2026") == set() and found(year=None) == {"c"}
+    assert found(source_id=["a", "c"], year=2026) == {"a"} and found(source_id=[]) == found(source_id=None) == set()
+    assert found(**{"it's %s": None}) == {"a", "b", "c"}
+
+
+def test_equal_scores_keep_the_order_of_insertion(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk(source, 0, "same words") for source in ("c", "a", "b")])
+    assert [h.source_id for h in store.search(query("same words"), k=3)] == ["c", "a", "b"]
+
+
+def test_nothing_is_kept_when_one_chunk_of_a_batch_is_refused(store_factory):
+    store = store_factory()
+    with pytest.raises(ValueError, match="delete the source"):
+        store.add_chunks([chunk("a", 0, "one"), chunk("a", 0, "again")])
+    assert store.count() == 0 and store.list_sources() == []
+
+
 def test_empty_store_returns_no_hits(store_factory):
     assert store_factory().search(query("anything")) == []
 
@@ -69,6 +91,18 @@ def test_list_sources_counts_and_carries_first_chunk_metadata(store_factory):
     assert [(s.source_id, s.chunk_count) for s in sources] == [("fcdo", 2), ("renfe", 2)]
     assert sources[0].metadata["retrieved_on"] == "2027-01-05"
     assert store.count() == 4
+
+
+def test_list_sources_uses_the_first_chunk_added_not_the_lowest_index(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk("a", 5, "added first", year=2026), chunk("a", 0, "added second", year=2027)])
+    assert store.list_sources()[0].metadata["year"] == 2026
+
+
+def test_list_sources_puts_ids_in_the_same_order_in_every_store(store_factory):
+    store = store_factory()
+    store.add_chunks([chunk(source, 0, "text") for source in ("é", "b", "Z", "a-1", "a_1", "ß")])
+    assert [s.source_id for s in store.list_sources()] == ["Z", "a-1", "a_1", "b", "ß", "é"]
 
 
 def test_delete_source_removes_only_that_source(store_factory):

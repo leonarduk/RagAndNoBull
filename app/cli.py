@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
 from textwrap import shorten
 from typing import Callable
+
+import yaml
 
 from app.agent_settings import AgentConfigError
 from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
@@ -24,7 +27,8 @@ from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder
 from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifest
 from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
-from app.store import SQLiteStore, StoreModelMismatch
+from app.store import SQLiteStore, Store, StoreError
+from app.store_pgvector import PgVectorStore, PostgresIndex
 from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
 from app.trace_text import NO_TEXT, guardrail_text, list_text, trace_text
 from app.train_status import TrainStatus, load_status_source
@@ -121,8 +125,11 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _traces(corpus, args)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
-            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch, TraceError) as exc:
+            LiveConfigError, AgentConfigError, SourceError, StoreError, TraceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except yaml.YAMLError as exc:  # the loaders that know their file name say so themselves
+        print(f"error: a YAML file in {corpus} cannot be read. Check it for typing mistakes: {exc}", file=sys.stderr)
         return 1
 
 
@@ -150,20 +157,30 @@ def _fetch(corpus: Path, args, opener: Opener | None) -> int:
     return 1 if failures else 0
 
 
-def embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path, Config | None]:
-    """The embedder chosen on the command line and the index file that belongs to it."""
+def embedder_and_index(corpus: Path, args) -> tuple[Embedder, Path | PostgresIndex, Config | None]:
+    """The embedder chosen on the command line and the index that belongs to it."""
     if args.embedder == "hash":
         print("embedder: offline hash embedder (dry run)")
         return HashEmbedder(), Path(args.data_root) / corpus.name / "index-hash.sqlite", None
     config = load_config(args.config)
     print(check_role(config.role("embed"), probe=True))
-    return build_embedder(config), Path(config.store_path.format(corpus=corpus.name)), config
+    return build_embedder(config), index_location(config, corpus.name), config
 
 
-def open_index(store_path: Path, embedder: Embedder) -> SQLiteStore:
-    if not store_path.exists():
-        raise RetrievalError(f"{store_path} not found: run ingest first")
-    return SQLiteStore(store_path, embedder.index_name)
+def index_location(config: Config, corpus: str) -> Path | PostgresIndex:
+    if not config.store_url_env:
+        return Path(config.store_path.format(corpus=corpus))
+    url = os.environ.get(config.store_url_env)
+    if not url:
+        raise ConfigError(f"the index is set to be in PostgreSQL: put its address in the environment variable {config.store_url_env}")
+    return PostgresIndex(url, corpus)
+
+
+def open_index(location: Path | PostgresIndex, embedder: Embedder, create: bool = False) -> Store:
+    if not create and not location.exists():
+        raise RetrievalError(f"{location} not found: run ingest first")
+    kind = PgVectorStore if isinstance(location, PostgresIndex) else SQLiteStore
+    return kind(location, embedder.index_name)
 
 
 def configured_reranker(config: Config | None) -> Reranker | None:
@@ -360,7 +377,7 @@ def _traces(corpus: Path, args) -> int:
 def _ingest(corpus: Path, args) -> int:
     embedder, store_path, config = embedder_and_index(corpus, args)
     chunk_size, chunk_overlap = (config.chunk_size, config.chunk_overlap) if config else (800, 100)
-    store = SQLiteStore(store_path, embedder.index_name)
+    store = open_index(store_path, embedder, create=True)
     try:
         report = ingest_corpus(corpus, store, embedder, chunk_size, chunk_overlap, args.data_root)
     finally:

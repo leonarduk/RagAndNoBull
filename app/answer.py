@@ -114,12 +114,14 @@ def answer_question(
             return Answer(LIVE_DATA, live_data.message, "")
     chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid, trace=trace)
     trace.found(chunks[:k])
+    if not chunks:  # nothing to answer from, so do not give the model the chance to
+        trace.guardrail("relevance", REFUSED, "nothing_found", cutoff=min_score)
+        return Answer(NOT_COVERED, "", "")
     if min_score is not None:
         with trace.step("relevance"):
-            best = max((chunk.score for chunk in chunks[:k]), default=None)
-            too_far = best is None or best < min_score
-        trace.guardrail("relevance", REFUSED if too_far else ALLOWED,
-                        "nothing_found" if best is None else "below_cutoff" if too_far else "close_enough", score=best, cutoff=min_score)
+            best = max(chunk.score for chunk in chunks[:k])
+            too_far = best < min_score
+        trace.guardrail("relevance", REFUSED if too_far else ALLOWED, "below_cutoff" if too_far else "close_enough", score=best, cutoff=min_score)
         if too_far:
             return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
     chunks = rerank(question, chunks, reranker, k, trace)
