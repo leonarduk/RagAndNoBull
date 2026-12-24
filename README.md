@@ -207,6 +207,18 @@ What is built, where the code is, and the evidence for it.
 | Tracing without storing private text | [trace.py](app/trace.py) | [test_trace_commands.py](tests/test_trace_commands.py) looks for private text after every outcome | [Tracing](https://github.com/leonarduk/RagAndNoBull/wiki/Tracing) |
 | Keeping restricted text away from hosted models | [sources.py](app/sources.py), [providers.py](app/providers.py) | [test_local_only.py](tests/test_local_only.py) | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
 
+## The public page
+
+A plain page where anyone can ask a question and see the answer with its sources, or the refusal. It runs on your own computer and is not online yet:
+
+```
+python -m showcase build travel
+python -m showcase score travel
+python -m showcase serve travel
+```
+
+It holds only sources whose licence is verified, limits each visitor, saves no question, and closes when a monthly spending cap is reached. How it works and what to set before hosting it: [docs/showcase.md](docs/showcase.md).
+
 ## Decisions
 
 Design decisions and the reasons for them are recorded in [DECISIONS.md](DECISIONS.md).
@@ -270,6 +282,21 @@ MRR@10: 0.650.
 - **Setup:** answers from `qwen3.5:9b`; snapshot `e02cfff641c9`, golden set `749250788cb1`, prompt `c58b812fb127`, judge prompt `381b7832c53e`; the eval added in commit `575a83e`. Other settings as for the refusals above.
 
 To run it again, set `DEEPSEEK_API_KEY` or choose another judge in `config.yaml`, then run `python -m evals travel answers`. Expect different totals: Q5's expected answer has been reworded since, and a hosted judge now skips the questions that involve Renfe's pages.
+
+### The public page's smaller set: 34 questions (23 December 2026)
+
+The [public page](#the-public-page) leaves out both Renfe pages, whose licence does not allow reuse, so its scores are measured on the 13 sources it holds. Four questions that need a Renfe page go too: Q5, Q6, Q8 and Q47.
+
+| Measure | Result | 95% interval |
+| --- | --- | --- |
+| Every passage found, k=10 | 24/25 | 80-99% |
+| Refused, of those that should be | 7/9 | 45-94% |
+| Wrongly refused, of those with an answer | 1/25 | 1-20% |
+
+- **No other question changed:** the misses are the same as with all 15 sources: Q12 in search, and Q9, Q16 and Q20 in answering or refusing.
+- **Repeatable:** a second run gave the same result on every question.
+- **What it does not show:** whether the answers are right. The answer eval was not run on this set.
+- **Setup:** snapshot `fd7760674a21` (434 chunks), golden set `d59c0a82b578`, both made by `python -m showcase build travel`; code at `b3c0954`; other settings as in the starting point above.
 
 ### Week 2 experiments
 

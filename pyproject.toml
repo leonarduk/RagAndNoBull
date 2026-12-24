@@ -23,7 +23,10 @@ pgvector = ["psycopg[binary]>=3.2,<4"]  # the PostgreSQL store only
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "evals*"]
+include = ["app*", "evals*", "showcase*"]
+
+[tool.setuptools.package-data]
+showcase = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

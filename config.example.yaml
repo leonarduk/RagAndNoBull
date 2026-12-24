@@ -42,3 +42,21 @@ tracing:            # what happened to each question, saved in data/<corpus>/tra
 store:
   path: data/{corpus}/index.sqlite   # one index per corpus
   # postgres_url_env: RAG_POSTGRES_URL   # use PostgreSQL with pgvector instead: the environment variable with its address
+# The public page (python -m showcase serve travel). The limits below are the defaults.
+showcase:
+  limits:
+    question_characters: 300
+    questions_per_hour: 10     # for each visitor
+    questions_per_day: 30
+    at_once: 1                 # questions answered at the same time; a hosted model can take more
+    waiting: 4                 # more than this many waiting are turned away
+  # hosts: [demo.example.org]           # the names visitors use; needed before --bind lets other computers in
+  # visitor_header: Fly-Client-IP       # where your hosting company puts the visitor's address. Without it, everyone
+  #                                     # behind its proxy shares one limit. A header it does not set can be faked
+  # spending:                           # needed for any model that costs money; the page closes when the cap is reached
+  #   currency: USD
+  #   monthly_cap: 5                    # 0 closes the page now
+  #   max_output_tokens: 600
+  #   output_limit: max_tokens          # or max_completion_tokens, whichever your provider reads
+  #   prices:                           # for a million tokens, from the provider's own page; write the highest rate
+  #     deepseek-flash: { input: 0.30, output: 1.20 }

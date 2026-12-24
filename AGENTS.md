@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository. This is the single sou
 
 RagAndNoBull is a RAG service that cites its sources, refuses what they can't support, and measures its own accuracy. It is a public portfolio repo, so the commit history is read by reviewers. The evals are the point of the project, not the pipeline.
 
-Status: early. Built so far: provider interface, chunking, document conversion, downloader, SQLite store, the ingestion pipeline and the snapshot manifest, golden-set passage checks, top-k retrieval, cited answers (`python -m app fetch|snapshot|golden|ingest|search|ask|serve|mcp|agent|traces|audit <corpus>`), the local `POST /ask` endpoint, an MCP server with live train times and weather (`pip install -e '.[mcp]'`), an approval-gated trip agent that uses it, its eval (`python -m evals.agent <corpus>`), and the retrieval, refusal and answer evals (`python -m evals <corpus> [retrieval|refusal|answers]`), a retrieval check for CI on committed page text (`python -m evals.gate <corpus>`; `--build` after a change to chunks, pages or golden questions), with offline tests (`pip install -e '.[test]'`, then `pytest`). Refusals are built too: a live-data check, a relevance cut-off and the model's own not-covered reply. Each question leaves a trace in `data/<corpus>/traces.sqlite` (`app/trace.py`), which must never hold question, answer or source text. The index is in SQLite, or in PostgreSQL with pgvector when `postgres_url_env` is set (`pip install -e '.[pgvector]'`); its tests need a server: `RAG_TEST_POSTGRES_URL` and `pytest -m service`.
+Status: early. Built so far: provider interface, chunking, document conversion, downloader, SQLite store, the ingestion pipeline and the snapshot manifest, golden-set passage checks, top-k retrieval, cited answers (`python -m app fetch|snapshot|golden|ingest|search|ask|serve|mcp|agent|traces|audit <corpus>`), the local `POST /ask` endpoint, an MCP server with live train times and weather (`pip install -e '.[mcp]'`), an approval-gated trip agent that uses it, its eval (`python -m evals.agent <corpus>`), and the retrieval, refusal and answer evals (`python -m evals <corpus> [retrieval|refusal|answers]`), a retrieval check for CI on committed page text (`python -m evals.gate <corpus>`; `--build` after a change to chunks, pages or golden questions), with offline tests (`pip install -e '.[test]'`, then `pytest`). Refusals are built too: a live-data check, a relevance cut-off and the model's own not-covered reply. Each question leaves a trace in `data/<corpus>/traces.sqlite` (`app/trace.py`), which must never hold question, answer or source text. The index is in SQLite, or in PostgreSQL with pgvector when `postgres_url_env` is set (`pip install -e '.[pgvector]'`); its tests need a server: `RAG_TEST_POSTGRES_URL` and `pytest -m service`. The public page is `python -m showcase build|score|serve <corpus>` ([docs/showcase.md](docs/showcase.md)); it is not hosted, and hosting it needs the owner. The layout below is the plan, so check the tree before assuming a file is there.
 
 ## Hard rules
 
@@ -33,13 +33,14 @@ Full list and reasons are in `DECISIONS.md`. In short:
 ```
 app/                  generic pipeline: config, providers, chunking, store, ingest, rag, API, CLI
 evals/                generic eval runner; its output/ is git-ignored
+showcase/             the public page: releases without restricted sources, limits, spending cap, server
 tests/                offline unit tests, plus database tests marked as needing a service
 travel/               first corpus (sub-project): sources.yaml, golden set, corpus settings
 <corpus>/             any later corpus follows the same layout
 DECISIONS.md          decisions log: add a row when a choice is made
 ```
 
-Each corpus is a sub-project in its own top-level folder. It holds its `sources.yaml`, its golden set and its corpus-specific settings (such as the live-data word list). Code in `app/` and `evals/` must not depend on any one corpus. A new corpus should need a new folder and no code changes.
+Each corpus is a sub-project in its own top-level folder. It holds its `sources.yaml`, its golden set and its corpus-specific settings (such as the live-data word list). Code in `app/`, `evals/` and `showcase/` must not depend on any one corpus. A new corpus should need a new folder and no code changes.
 
 ## Working conventions
 
