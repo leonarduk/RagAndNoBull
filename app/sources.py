@@ -31,7 +31,10 @@ def load_sources(path: str | Path) -> list[SourceEntry]:
     path = Path(path)
     if not path.exists():
         raise SourceError(f"{path} not found")
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise SourceError(f"{path} is not valid YAML: {exc}") from exc
     items = data.get("sources")
     if not isinstance(items, list) or not items:
         raise SourceError(f"{path} has no 'sources' list")

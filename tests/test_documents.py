@@ -37,6 +37,14 @@ def test_html_without_main_keeps_body_text():
     assert doc.text == "One\nTwo"
 
 
+def test_html_accepts_role_main_and_drops_heading_links():
+    page = ("<div>Menu</div><div role='main'><div><h1>venv<a class='headerlink' href='#venv'>\u00b6</a></h1></div><p>Body.</p></div>"
+            "<div class='footer'>Last updated today</div>")
+    assert html_to_text(page).text == "# venv\nBody."
+    nested = "<div role='main'><div><div>one</div></div><p>two</p><div>three</div></div><div>footer</div>"
+    assert html_to_text(nested).text == "one\ntwo\nthree"
+
+
 def test_html_collapses_blank_lines():
     text = html_to_text("<p>a</p><p></p><p></p><p>b</p><br><br><br><p>c</p>").text
     assert "\n\n\n" not in text and text.startswith("a") and text.endswith("c")
@@ -54,6 +62,13 @@ def test_html_drops_empty_headings_and_bullets():
 def test_html_source_line_breaks_are_spaces_except_in_pre():
     assert html_to_text("<p>within the\n     same sentence</p>").text == "within the same sentence"
     assert html_to_text("<pre>one\ntwo</pre>").text == "one\ntwo"
+
+
+def test_html_keeps_the_indentation_of_code():
+    page = ("<p>Run   this:</p><pre><span></span><span>with</span> <span>f:</span>\n    <span>data</span> = 1  \n    \n"
+            "\tif data:\n        <span>go</span>()\n</pre><p>  Done.</p>")
+    assert html_to_text(page).text == "Run this:\nwith f:\n    data = 1\n\n    if data:\n        go()\nDone."
+    assert html_to_text("<ul><li><pre>  one\n    two</pre></li></ul>").text == "-   one\n    two"
 
 
 def test_html_joins_cells_that_wrap_their_text_in_blocks():
