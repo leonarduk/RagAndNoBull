@@ -11,6 +11,8 @@ from pathlib import Path
 from textwrap import shorten
 from typing import Callable
 
+import yaml
+
 from app.agent_settings import AgentConfigError
 from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
 from app.api import AskServer
@@ -24,7 +26,7 @@ from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder
 from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifest
 from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
-from app.store import SQLiteStore, StoreModelMismatch
+from app.store import SQLiteStore, StoreError
 from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
 from app.trace_text import NO_TEXT, list_text, trace_text
 from app.train_status import TrainStatus, load_status_source
@@ -120,8 +122,11 @@ def main(argv: list[str] | None = None, opener: Opener | None = None, generator:
             return _traces(corpus, args)
         return _ingest(corpus, args)
     except (ConfigError, ProviderError, FetchError, SnapshotError, GoldenError, RetrievalError, LiveDataError,
-            LiveConfigError, AgentConfigError, SourceError, StoreModelMismatch, TraceError) as exc:
+            LiveConfigError, AgentConfigError, SourceError, StoreError, TraceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except yaml.YAMLError as exc:  # the loaders that know their file name say so themselves
+        print(f"error: a YAML file in {corpus} cannot be read. Check it for typing mistakes: {exc}", file=sys.stderr)
         return 1
 
 

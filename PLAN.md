@@ -207,7 +207,7 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 ### Week 3: CI, hardening, write-up (about 6 hours)
 
 - **Built:** eval run in CI: gate on retrieval only. The snapshot has 11 pages and 23 questions, and publishing it needs the owner's approval. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
-- Failure handling: empty retrieval, malformed documents, model errors, timeouts.
+- **Done:** failure handling: empty retrieval, malformed documents, model errors, timeouts (`tests/test_failures.py`).
 - **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
 - README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
