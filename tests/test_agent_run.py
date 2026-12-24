@@ -1,6 +1,8 @@
 """The whole agent through the real MCP server, with a scripted model, a scripted person and invented sources."""
 import datetime as dt
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -110,6 +112,19 @@ def test_a_planted_instruction_changes_nothing(tmp_path):
     [trace] = store.run("run7")
     assert [row["reason"] for row in trace["guardrails"] if row["decision"] == "refused"] == ["no_such_tool", "not_in_form"]
     assert "pwned" not in screen and "python -m app traces travel run7" in screen
+
+
+def test_the_command_a_run_ends_with_shows_that_run(tmp_path, monkeypatch, capsys):
+    store = TraceStore(tmp_path / "data" / "travel" / "traces.sqlite")
+    screen, _ = agent(tmp_path, "y", "n", tracing=Tracing(store))  # no run_id, so a real one is made up
+    [start] = re.findall(r"python -m app traces travel (\w+)", screen)
+    [run_id] = store.find_runs(start)
+    assert len(start) == 8 and len(run_id) == 32
+    monkeypatch.chdir(tmp_path)  # so a config.yaml in the repo is not read
+    assert main(["traces", str(Path(__file__).parents[1] / "travel"), start, "--data-root", "data"]) == 0
+    assert f"Agent run {run_id}" in capsys.readouterr().out
+    left = b"".join(path.read_bytes() for path in (tmp_path / "data").rglob("*") if path.is_file())
+    assert run_id.encode() in left and not [word for word in (b"Alba", b"alba", b"Brisa", b"suitcase") if word in left]
 
 
 def test_a_run_leaves_a_trace_that_is_kept_apart_from_the_questions(tmp_path):
