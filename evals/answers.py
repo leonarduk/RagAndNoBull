@@ -16,18 +16,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Collection, Sequence
 
+import yaml
+
 from app.answer import ANSWERED, build_messages
 from app.golden import load_golden, parse_passages
 from app.providers import Embedder, Generator, ProviderError, Reranker, is_hosted
 from app.sources import community_ids, shareable_ids
 from app.store import Store
 from evals import refusal
-from evals.common import proportion
+from evals.common import EvalError, proportion
 from evals.refusal import ANSWER, RefusalResult
 
 CORRECT, PARTLY, WRONG = "correct", "partly", "wrong"
 
-CORRECTNESS_PROMPT = """You grade answers to questions about travel rules and similar facts.
+CORRECTNESS_PROMPT = """You grade answers to questions{subject}.
 
 You get a question, the grader's notes on the right answer, and an answer to grade. Use only the notes, not your own knowledge.
 
@@ -58,6 +60,19 @@ Reply with JSON only: {"claims": [{"claim": "...", "supported": true, "citation"
 
 class JudgeError(Exception):
     """The judge did not return a usable verdict."""
+
+
+def correctness_prompt(corpus_dir: str | Path) -> str:
+    """The grading instructions, naming the subject in <corpus>/settings.yaml. A corpus without one gets general wording."""
+    path, subject = Path(corpus_dir) / "settings.yaml", None
+    if path.exists():
+        settings = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(settings, dict):
+            raise EvalError(f"{path} must hold named settings, not a list or a single value")
+        subject = settings.get("subject")
+    if subject is not None and (not isinstance(subject, str) or not subject.strip() or "\n" in subject.strip()):
+        raise EvalError(f"{path}: subject must be a short phrase on one line")
+    return CORRECTNESS_PROMPT.replace("{subject}", f" about {subject.strip()}" if subject else "")
 
 
 @dataclass(frozen=True)
@@ -121,7 +136,8 @@ def expected_sources(row: dict) -> set[str]:
 
 
 def judge_answer(asked: RefusalResult, expected_answer: str, community: Collection[str], make_judge: Callable[[], Generator],
-                 shareable: Collection[str] = (), noted: Collection[str] = ()) -> AnswerResult:
+                 shareable: Collection[str] = (), noted: Collection[str] = (),
+                 grading: str = CORRECTNESS_PROMPT.replace("{subject}", "")) -> AnswerResult:
     """Grade one answer. A refusal has nothing to grade, and a question that should be refused has no expected answer.
 
     shareable holds the sources whose text may go to a hosted judge, and noted those behind the expected answer. If any
@@ -155,7 +171,7 @@ def judge_answer(asked: RefusalResult, expected_answer: str, community: Collecti
 
     grade = None
     if asked.expected == ANSWER:
-        grade = ask(CORRECTNESS_PROMPT, f"Question: {asked.question}\n\nGrader's notes: {expected_answer}\n\nAnswer to grade: {asked.answer.text}",
+        grade = ask(grading, f"Question: {asked.question}\n\nGrader's notes: {expected_answer}\n\nAnswer to grade: {asked.answer.text}",
                     read_correctness)
     seen = build_messages(asked.question, asked.answer.chunks, community)[1]["content"]
     claims = ask(SUPPORT_PROMPT, f"{seen}\n\nAnswer to check: {asked.answer.text}", read_support)
@@ -178,6 +194,7 @@ def evaluate(
     workers: int = 8,
 ) -> tuple[dict, list[AnswerResult]]:
     """Answer every eligible golden question, then judge the answers. Held-out questions are never run or sent."""
+    grading = correctness_prompt(corpus_dir)  # first, so a bad setting fails before any model is called
     summary, asked = refusal.evaluate(corpus_dir, store, embedder, generator, k, min_score, data_root, include_unverified, hybrid,
                                       reranker)
     rows = {row["id"]: row for row in load_golden(Path(corpus_dir))}
@@ -185,11 +202,12 @@ def evaluate(
 
     def judge(result: RefusalResult) -> AnswerResult:
         row = rows[result.id]
-        return judge_answer(result, row.get("expected_answer_notes") or "", community, make_judge, shareable, expected_sources(row))
+        return judge_answer(result, row.get("expected_answer_notes") or "", community, make_judge, shareable, expected_sources(row),
+                            grading)
 
     with ThreadPoolExecutor(workers) as pool:  # make_judge gives each question its own client, so token counts do not mix
         results = list(pool.map(judge, asked))
-    prompts = CORRECTNESS_PROMPT + SUPPORT_PROMPT
+    prompts = grading + SUPPORT_PROMPT
     return {
         **summary,
         "judge_model": make_judge().model_name,

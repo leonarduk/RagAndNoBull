@@ -1,4 +1,5 @@
 # Settings for the travel corpus. Matching ignores case, uses whole words and allows a plural s.
+subject: travel rules and similar facts   # what the questions are about; the answer eval tells its judge
 live_data:
   message: >-
     This depends on live information, such as a price, timetable or conditions on a specific day, which stored
