@@ -54,7 +54,7 @@ Each corpus is a sub-project in its own top-level folder. It holds its `sources.
 ## Before every commit or push
 
 1. Run the tests, `ruff check .` and `mypy` (`pip install -e '.[lint,pdf,certs,mcp,pgvector]'`). GitHub also runs them for every pull request, the tests on Linux and Windows.
-2. Check the diff for secrets and personal data.
+2. Check the diff for secrets and personal data. GitHub also looks for secrets with gitleaks, but only after the push, when the secret is already public, and it cannot recognise personal data. If a secret gets out, replace it first: deleting it does not help.
 3. Confirm `DECISIONS.md` and the README still match the code.
 
 ## Licence

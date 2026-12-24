@@ -64,6 +64,24 @@ jobs:
       - run: python -m pip install -e ".[lint,pdf,certs,mcp,pgvector]"
       - run: mypy
 
+  # Looks for keys and passwords in every commit, because a deleted secret stays in the history. Never prints what it finds.
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: "8.30.1"
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all of the history
+      - run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - run: '"$RUNNER_TEMP/gitleaks" git . --redact=100 --no-banner --verbose'
+
   # Fails when search finds fewer golden passages than the minimum in travel/ci/gate.json. Needs no model or download.
   retrieval:
     name: retrieval check
@@ -106,7 +124,7 @@ jobs:
   # One stable check name for the branch ruleset, whatever the matrix above contains.
   tests:
     name: tests
-    needs: [pytest, ruff, mypy, retrieval, pgvector]
+    needs: [pytest, ruff, mypy, gitleaks, retrieval, pgvector]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -114,6 +132,7 @@ jobs:
           PYTEST: ${{ needs.pytest.result }}
           RUFF: ${{ needs.ruff.result }}
           MYPY: ${{ needs.mypy.result }}
+          GITLEAKS: ${{ needs.gitleaks.result }}
           RETRIEVAL: ${{ needs.retrieval.result }}
           PGVECTOR: ${{ needs.pgvector.result }}
-        run: test "$PYTEST" = success && test "$RUFF" = success && test "$MYPY" = success && test "$RETRIEVAL" = success && test "$PGVECTOR" = success
+        run: test "$PYTEST" = success && test "$RUFF" = success && test "$MYPY" = success && test "$GITLEAKS" = success && test "$RETRIEVAL" = success && test "$PGVECTOR" = success
