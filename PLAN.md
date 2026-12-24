@@ -45,9 +45,11 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | `/ask` endpoint and the `serve` command (Session 4) | Complete | `app/api.py`, 24 tests; tried by hand with the real models |
 | Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-4) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 12 ms per question. `python -m app traces` shows why each was answered or refused |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default; (5) 5 passages instead of 10, no clear effect, 10 stays; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept; (7) a second check on each answer by the local model, two wordings, neither passed |
-| pgvector store, swap test (Week 2) | Not started |  |
+| Swap test on a second subject (Week 2) | Complete | `python-docs/`; `README.md`: one code change was needed, for the judge's wording |
+| pgvector store (Week 2) | Not started |  |
 | CI quality gate (Week 3) | Built | `evals/gate.py`; not yet run on GitHub |
-| Held-out run, write-up, demo (Week 3) | Not started |  |
+| README summary, write-up, skills map and video script (Week 3) | Complete | `README.md`, `docs/write-up.md`, `docs/demo-video.md` |
+| Held-out run and demo recording (Week 3) | Waiting for the owner | The held-out run comes after everything else is merged |
 
 ## Rules and design decisions
 
@@ -206,14 +208,14 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 
 ### Week 3: CI, hardening, write-up (about 6 hours)
 
-- **Built:** eval run in CI: gate on retrieval only. The snapshot has 11 pages and 23 questions, and publishing it needs the owner's approval. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
+- **Built:** eval run in CI: gate on retrieval only. The snapshot has 11 pages and 23 questions. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
 - **Done:** failure handling: empty retrieval, malformed documents, model errors, timeouts (`tests/test_failures.py`).
 - **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
-- README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
-- One-page write-up: problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
-- A 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
-- A skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
+- **Done:** README with the results table and refusal numbers near the top, an architecture diagram, and reproduction steps. The name promises “no bull”, so every number must be backed.
+- **Done:** one-page write-up (`docs/write-up.md`): problem and corpus, baseline, each change with its measured effect, what did not work, cost and latency, a short mapping to regulated finance, known limits.
+- **Script ready** (`docs/demo-video.md`), recording not done: a 2-3 minute demo recording; pin the repo and add topics (rag, evals, llm).
+- **Done:** a skills map in the README: one row per AI skill, linking to its code, its evidence (a result or a test) and its wiki page. List only what is built, and add a row as each skill lands.
 
 ### Learning as we go (every piece of work from now on)
 
@@ -314,7 +316,7 @@ Eight items are open. Items 1, 2, 4 and 9 need the owner, and the agent can take
 1. Owner: turn on GitHub secret scanning and push protection.
 2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
 3. **Done:** tested k for the answer step in experiment (5). `ask` stays at 10.
-4. Owner: approve or change the proposed value in rule 9 (30 hand-checks), and the CI snapshot, which needs redistributable licences.
+4. Owner: approve or change the proposed value in rule 9 (30 hand-checks).
 5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported. Experiment (6): two prompt wordings fixed Q17 but made Q26 and Q44 worse, so it needs a fix that does not touch the shared prompt. Experiment (7), a second check by the same local model, failed before it reached Q17. Experiment (5): 5 passages fixed Q17 but made more answers worse.
 6. Agent, Week 2: refusal misses to work on: Q9 and Q16 are answered but should be refused, and Q20 is refused but has an answer. Experiment (1) fixed Q16 and Q20 but broke Q14 and Q33, so it is no answer. Experiment (3) changed none of the outcomes. Experiment (6), prompt wording, fixed Q16 at a cost to other answers and never fixed Q9 or Q20. Experiment (4), a reranker, fixed none of them and broke Q13 and Q33. Experiment (7), a second check by the same local model, failed before it reached Q9 and Q16. Experiment (5): 5 passages fixed Q16 but not Q9, and gave Q20 a wrong answer.
 7. Agent, Week 2: answers that apply the rule for one train type or group of travellers to another (Q5, Q12 and Q47).
