@@ -1,0 +1,2 @@
+# Committed page text must be the same bytes on every system, because its checksums are saved.
+travel/ci/** -text

@@ -79,9 +79,10 @@ def test_an_answer_shows_every_step_and_passage_and_which_were_used(start):
 
 
 @pytest.mark.parametrize("question, replies, status, reason, steps, passages", [
-    ("Any seats left?", ["x"], "live_data", "Refused before searching", 1, 0),
+    ("Any seats left?", ["x"], "live_data", "it contains 'seats left', which always needs live information", 1, 0),
     ("What about giraffes?", ["NOT_COVERED"], "not_covered", "Refused by the model", 6, 2),
-    ("How many suitcases?", ["Three."], "rejected", "without citing its sources", 6, 2)])
+    ("How many suitcases?", ["Three."], "rejected", "It cited nothing.", 6, 2),
+    ("How many suitcases?", ["Three [9]."], "rejected", "It cited a source it was not given.", 6, 2)])
 def test_every_refusal_can_be_followed_back_to_its_cause(start, question, replies, status, reason, steps, passages):
     _, body, _ = call(start(replies=replies), question)
     evidence = body["evidence"]
@@ -95,6 +96,25 @@ def test_a_refusal_by_the_cutoff_shows_the_score_that_was_needed(start):
     server.service.models = replace(server.service.models, min_score=0.99)
     evidence = call(server, "What about giraffes?")[1]["evidence"]
     assert "at least 0.99 was needed" in evidence["reason"] and evidence["cutoff"] == 0.99 and evidence["steps"][-1]["name"] == "relevance"
+
+
+@pytest.mark.parametrize("cutoff", [None, 0.5])
+def test_a_search_that_finds_nothing_says_so_and_does_not_blame_the_cutoff(start, monkeypatch, cutoff):
+    server = start()
+    server.service.models = replace(server.service.models, min_score=cutoff)
+    monkeypatch.setattr("app.store.SQLiteStore.search", lambda self, query, k=5, filters=None: [])
+    _, body, _ = call(server, "How many suitcases?")
+    evidence = body["evidence"]
+    assert body["status"] == "not_covered" and evidence["reason"] == "Refused before asking the model: the search found nothing."
+    assert [step["name"] for step in evidence["steps"]] == ["live_data", "embed", "search"] and evidence["passages"] == []
+
+
+def test_the_privacy_note_covers_what_the_safety_checks_record(start):
+    server = start()
+    _, body, _ = call(server, "Any seats left tomorrow?")
+    [saved], _ = server.service.traces.recent(1)
+    assert "seats left" in json.dumps(server.service.traces.read(saved["trace_id"])["guardrails"])
+    assert "the word on our list that matched" in server.service.about()["privacy"]
 
 
 def test_when_the_trace_cannot_be_read_the_answer_still_comes(start, monkeypatch, capfd):

@@ -6,6 +6,7 @@ judge, rerank) is assigned a profile and a model name. Model names live in confi
 from __future__ import annotations
 
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -21,7 +22,7 @@ from typing import Callable, Protocol, Sequence
 import numpy as np
 import yaml
 
-APIS = ("openai", "ollama")  # how a server is asked to chat; see OllamaGenerator
+APIS = ("openai", "ollama", "azure")  # how a server is spoken to; see OllamaGenerator and _azure_problem
 ROLES = ("embed", "generate", "judge", "rerank")
 
 # transport(url, headers, payload) -> parsed JSON response; injectable so tests stay offline.
@@ -80,13 +81,14 @@ class RoleAssignment:
     query_prefix: str = ""
     add_headings: bool = False  # embed role only: embed each chunk with its page title and headings in front
     min_score: float | None = None  # embed role: a best match below this is not relevant; depends on the model
+    send_temperature: bool = True  # generate and judge roles: false for models that reject the setting
     reasoning_effort: str = ""  # generate and judge roles: sent only when set; "none" turns thinking off in Ollama
 
     @property
     def hosted(self) -> bool:
         """Decided by the server's address, not its name. Ollama runs models tagged "cloud" on its own servers, even
-        when it is called on this computer."""
-        return not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
+        when it is called on this computer. Azure is never local, even through an address on this computer."""
+        return self.profile.api == "azure" or not on_this_computer(self.profile.base_url) or self.model.lower().endswith(("-cloud", ":cloud"))
 
     def describe(self) -> str:
         """One line for logs and eval rows: which provider and model served this role."""
@@ -100,6 +102,7 @@ class Config:
     chunk_size: int = 800
     chunk_overlap: int = 100
     store_path: str = "data/{corpus}/index.sqlite"
+    store_url_env: str = ""  # the environment variable with a PostgreSQL address; the index is in SQLite when this is empty
     hybrid: bool = False  # merge a keyword search into the vector search
     rerank: int = 0  # how many search results the rerank model puts in a new order; 0 is off
     tracing: bool = True  # save a trace of each question; see app/trace.py
@@ -134,6 +137,16 @@ def _flag(where: str, key: str, value: object) -> bool:
     raise ConfigError(f"{where}: {key} must be true or false, not {value!r}")
 
 
+def _azure_problem(spec: dict) -> str | None:
+    """What stops this profile from working with Azure OpenAI's v1 API, which needs no api-version."""
+    address = urllib.parse.urlsplit(str(spec["base_url"]).rstrip("/"))
+    if address.scheme != "https" or address.path != "/openai/v1" or address.query:
+        return "base_url must look like https://YOUR-RESOURCE.openai.azure.com/openai/v1"
+    if not spec.get("api_key_env") or spec.get("api_key_fallback"):
+        return "the key must come from the environment: set api_key_env and no api_key_fallback"
+    return None
+
+
 def _tracing(section: dict) -> dict:
     """Both settings have a default, so a config.yaml from before tracing still works."""
     enabled, days = section.get("enabled"), section.get("keep_days")
@@ -151,6 +164,8 @@ def parse_config(data: dict) -> Config:
         api = spec.get("api") or "openai"
         if api not in APIS:
             raise ConfigError(f"provider '{name}': api must be one of {', '.join(APIS)}, not {api!r}")
+        if api == "azure" and (problem := _azure_problem(spec)):
+            raise ConfigError(f"provider '{name}': {problem}")
         providers[name] = Profile(
             name=name,
             base_url=str(spec["base_url"]).rstrip("/"),
@@ -176,6 +191,8 @@ def parse_config(data: dict) -> Config:
             query_prefix=str(spec.get("query_prefix") or ""),
             add_headings=_flag(f"role '{role}'", "add_headings", spec.get("add_headings")),
             min_score=_optional_number(role, "min_score", spec.get("min_score")),
+            send_temperature=spec.get("send_temperature") is None or _flag(
+                f"role '{role}'", "send_temperature", spec["send_temperature"]),
             reasoning_effort=str(spec.get("reasoning_effort") or ""),
         )
     chunking = data.get("chunking") or {}
@@ -187,6 +204,7 @@ def parse_config(data: dict) -> Config:
         chunk_size=int(chunking.get("size", 800)),
         chunk_overlap=int(chunking.get("overlap", 100)),
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
+        store_url_env=str(store.get("postgres_url_env") or ""),
         hybrid=_flag("search", "hybrid", search.get("hybrid")),
         rerank=_count("search", "rerank", search.get("rerank")),
         **_tracing(data.get("tracing") or {}),
@@ -198,7 +216,10 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     path = Path(path)
     if not path.exists():
         raise ConfigError(f"{path} not found: copy config.example.yaml to {path} and edit it")
-    return parse_config(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    try:
+        return parse_config(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path} is not valid YAML: {exc}") from exc
 
 
 # ---------------------------------------------------------------- interfaces
@@ -266,12 +287,17 @@ def _urllib_transport(url: str, headers: dict, payload: dict | None, timeout: fl
     handlers = [urllib.request.ProxyHandler({})] if on_this_computer(url) else []
     try:
         with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
+            reply = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")[:300]
         raise ProviderError(f"{url} returned HTTP {exc.code}: {body}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ProviderError(f"cannot reach {url}: {exc}") from exc
+    except (http.client.HTTPException, ValueError) as exc:  # cut off half way, or not JSON, such as a proxy's error page
+        raise ProviderError(f"{url} sent a reply that cannot be read: {exc!r}") from exc
+    if not isinstance(reply, dict):
+        raise ProviderError(f"{url} sent a reply that cannot be read: expected a JSON object")
+    return reply
 
 
 class _OpenAICompat:
@@ -282,7 +308,9 @@ class _OpenAICompat:
         self._transport = transport or _urllib_transport
 
     def _headers(self) -> dict:
-        return {"Authorization": f"Bearer {self.assignment.profile.api_key()}", "Content-Type": "application/json"}
+        key = self.assignment.profile.api_key()
+        login = {"api-key": key} if self.assignment.profile.api == "azure" else {"Authorization": f"Bearer {key}"}
+        return {**login, "Content-Type": "application/json"}
 
     def _call(self, path: str, payload: dict | None) -> dict:
         return self._transport(f"{self.assignment.profile.base_url}{path}", self._headers(), payload)
@@ -312,10 +340,16 @@ class OpenAIEmbedder(_OpenAICompat):
             items = sorted(reply.get("data") or [], key=lambda item: item.get("index", 0))
             if len(items) != len(batch):
                 raise ProviderError(f"{self.assignment.describe()} returned {len(items)} embeddings for {len(batch)} inputs")
-            vectors.extend(item["embedding"] for item in items)
+            vectors.extend(item.get("embedding") for item in items)
         if not vectors:
             return np.zeros((0, 0), dtype=np.float32)
-        return np.asarray(vectors, dtype=np.float32)
+        try:
+            matrix = np.asarray(vectors, dtype=np.float32)
+        except (TypeError, ValueError):  # not numbers, or not all the same length
+            matrix = np.zeros(0)
+        if matrix.ndim != 2 or not matrix.shape[1] or not np.isfinite(matrix).all():
+            raise ProviderError(f"{self.assignment.describe()} returned an embedding that is empty, broken or of another length")
+        return matrix
 
 
 class OpenAIGenerator(_OpenAICompat):
@@ -337,7 +371,7 @@ class OpenAIGenerator(_OpenAICompat):
 
     def generate(self, messages: list[dict], temperature: float = 0.0) -> str:
         message = self._chat({"messages": messages, "temperature": temperature})
-        if "content" not in message:
+        if not isinstance(message.get("content"), str):
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape")
         return message["content"]
 
@@ -351,6 +385,8 @@ class OpenAIGenerator(_OpenAICompat):
 
     def _chat(self, payload: dict) -> dict:
         payload = {"model": self.model_name, **payload}
+        if not self.assignment.send_temperature:
+            del payload["temperature"]
         if self.assignment.reasoning_effort:
             payload["reasoning_effort"] = self.assignment.reasoning_effort
         self.last_usage = None  # a failed call must not leave the previous reply's counts behind
@@ -366,6 +402,8 @@ class OpenAIGenerator(_OpenAICompat):
             if reply["choices"][0].get("finish_reason") == "length":
                 raise ProviderError(f"{self.assignment.describe()} ran out of tokens before finishing its reply: "
                                     "use a larger context window, fewer chunks or, for a thinking model, reasoning_effort: none")
+            if reply["choices"][0].get("finish_reason") == "content_filter":
+                raise ProviderError(f"{self.assignment.describe()} stopped its reply: the provider's content filter blocked it")
             return dict(reply["choices"][0]["message"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError(f"{self.assignment.describe()} returned an unexpected reply shape") from exc

@@ -17,7 +17,7 @@ from typing import Callable
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, Answer
 from app.providers import ConfigError, ProviderError
 from app.rag import RetrievalError
-from app.store import StoreModelMismatch
+from app.store import StoreError
 
 HOST = "127.0.0.1"
 MAX_BODY = 16_384  # bytes
@@ -78,7 +78,7 @@ class AskHandler(BaseHTTPRequestHandler):
             with self.server.one_at_a_time:
                 answer = self.server.ask(question)
                 body = self.server.reply(answer)
-        except (ConfigError, ProviderError, RetrievalError, StoreModelMismatch) as exc:
+        except (ConfigError, ProviderError, RetrievalError, StoreError) as exc:
             self._log_failure(exc)
             self._send(503, {"error": "cannot answer now: the server's log has the reason"})
         except Exception as exc:

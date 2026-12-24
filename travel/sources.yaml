@@ -1,6 +1,7 @@
 # Corpus sources. Draft from the Session 1 corpus test.
 #
 # commit_text: false means the repo holds this URL only; the download script fetches it.
+# commit_text: true means its licence allows a copy, and ci/ holds the text for the retrieval check in CI.
 # checked_on is the date the licence was last checked. The retrieval date of each
 # document is written by the download script when it fetches the page.
 # licence_verified: false means the licence has not been confirmed from the publisher.
@@ -16,7 +17,7 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
     notes: Changes often (EES and Schengen entry rules). Stale-risk source.
 
   - id: fcdo-spain-safety
@@ -27,7 +28,7 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
 
   - id: fcdo-spain-warnings
     title: FCDO travel advice, Spain, warnings and insurance
@@ -37,7 +38,7 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
 
   - id: fcdo-portugal-entry
     title: FCDO travel advice, Portugal, entry requirements
@@ -47,7 +48,7 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
     notes: Also covers Madeira, Porto Santo and the Azores.
 
   - id: fcdo-portugal-summary
@@ -58,7 +59,7 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
 
   - id: wikivoyage-portugal
     title: Wikivoyage, Portugal
@@ -115,7 +116,7 @@ sources:
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
 
   - id: eu-rail-faq
     title: Your Europe, rail passenger rights FAQ
@@ -125,7 +126,7 @@ sources:
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
 
   - id: eu-your-europe-eu-nationals
     title: Your Europe, travel documents for EU nationals
@@ -135,7 +136,7 @@ sources:
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
     notes: Used for mixed-passport group questions.
 
   - id: eu-your-europe-non-eu-family
@@ -146,7 +147,7 @@ sources:
     licence_evidence: The page links https://european-union.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
     notes: Used for mixed-passport group questions. The page links country-specific rules; check the Spain and Portugal ones.
 
   - id: eu-ees-exempt-news
@@ -157,7 +158,7 @@ sources:
     licence_evidence: The page links https://commission.europa.eu/legal-notice_en as its legal notice, which licenses EU-owned content under CC BY 4.0 unless otherwise indicated; no other notice is marked in the text
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true
     notes: Dated 27 July 2026 and may be superseded. Stale-risk source.
 
   - id: gov-uk-ees-guidance
@@ -168,4 +169,4 @@ sources:
     licence_evidence: Page footer states OGL v3.0 except where otherwise stated, and no exception is marked in the text; https://www.gov.uk/help/reuse-govuk-content confirms the OGL applies to GOV.UK content
     licence_verified: true
     checked_on: 2026-12-22
-    commit_text: false
+    commit_text: true

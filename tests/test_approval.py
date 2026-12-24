@@ -1,9 +1,11 @@
 import io
 import sys
+import tempfile
 
 import pytest
 
 from app.approval import DECLINED, DONE, FAILED, Gate, SaveFile, ask_at_keyboard
+from app.audit import AuditError, AuditTrail
 
 
 class Person:
@@ -11,13 +13,18 @@ class Person:
 
     def __init__(self, *answers):
         self.answers, self.screen, self.prompts = list(answers), [], []
+        self._folder = tempfile.TemporaryDirectory()  # removed with this object
+        self.audit = AuditTrail(self._folder.name)
 
     def ask(self, prompt):
         self.prompts.append((prompt, "\n".join(self.screen)))
         return self.answers.pop(0)
 
     def gate(self):
-        return Gate(self.ask, self.screen.append)
+        return Gate(self.ask, self.audit, self.screen.append, "run1")
+
+    def events(self):
+        return [(r["event"], r["actor"], r["result"]) for path in self.audit.files() for r in self.audit.read(path)]
 
 
 @pytest.mark.parametrize("answer", ["y", "Y", " yes ", "YES"])
@@ -79,3 +86,77 @@ def test_ending_the_input_means_no(monkeypatch):
 
     monkeypatch.setattr(sys, "stdin", Terminal(""))
     assert ask_at_keyboard("Save it? ") == ""
+
+
+class Probe:
+    """An action that notes what the audit trail held at the moment it ran."""
+    kind = "probe"
+
+    def __init__(self, person, error=None):
+        self.person, self.error, self.seen = person, error, None
+
+    def describe(self):
+        return "Do the thing for Alba"
+
+    def safe_details(self):
+        return {"size": 3}
+
+    def perform(self):
+        self.seen = [event for event, *_ in self.person.events()]
+        if self.error:
+            raise self.error
+
+
+ASKED, YES = ("proposed", "agent", ""), [("approved", "person", ""), ("started", "agent", "")]
+
+
+def test_the_approval_and_the_start_are_recorded_before_the_action_runs():
+    person = Person("y")
+    action = Probe(person)
+    assert person.gate().request(action, "Do it?") == DONE
+    assert action.seen == ["proposed", "approved", "started"] and person.events() == [ASKED, *YES, ("done", "agent", "")]
+
+
+def test_a_no_and_a_repeated_request_are_recorded():
+    person = Person("n")
+    gate, action = person.gate(), Probe(person)
+    assert [gate.request(action, "Do it?") for _ in range(2)] == [DECLINED, DECLINED] and action.seen is None
+    assert person.events() == [ASKED, ("declined", "person", ""), ASKED, ("declined", "agent", "declined_before")]
+
+
+def test_a_failure_is_recorded_by_its_kind_not_its_message():
+    person = Person("y")
+    assert person.gate().request(Probe(person, FileExistsError("alba-brisa.md")), "Do it?") == FAILED
+    assert person.events()[-1] == ("failed", "agent", "FileExistsError")
+    assert b"alba" not in person.audit.files()[0].read_bytes().lower()
+
+
+@pytest.mark.parametrize("error", [ValueError("x"), KeyboardInterrupt()])
+def test_an_error_the_gate_does_not_catch_leaves_a_started_record(error):
+    person = Person("y")
+    with pytest.raises(type(error)):
+        person.gate().request(Probe(person, error), "Do it?")
+    assert person.events() == [ASKED, *YES]
+
+
+class Failing(AuditTrail):
+    """Cannot write once this many records are in the file."""
+    room = 0
+
+    def _append(self, path, record):
+        if self.room < 1:
+            raise AuditError("disk full")
+        self.room -= 1
+        super()._append(path, record)
+
+
+@pytest.mark.parametrize("answer, room, outcome, asked, ran", [
+    ("y", 0, FAILED, 0, False), ("y", 1, FAILED, 1, False), ("y", 2, FAILED, 1, False), ("n", 1, DECLINED, 1, False), ("y", 3, DONE, 1, True)])
+def test_nothing_runs_unless_everything_before_it_was_recorded(tmp_path, answer, room, outcome, asked, ran):
+    person = Person(answer)
+    person.audit = Failing(tmp_path)
+    person.audit.room = room
+    action = Probe(person)
+    assert person.gate().request(action, "Do it?") == outcome
+    assert len(person.prompts) == asked and (action.seen is not None) is ran
+    assert "Do the thing" in person.screen[0] and "disk full" in person.screen[-1]  # what was found is still shown

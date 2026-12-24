@@ -106,14 +106,15 @@ def download(opener: Opener | None = None) -> GetPages:
 
 
 def changed_sources(root: Path, new: Release) -> list[str]:
-    """Sources with lines that were not there before, or are gone, and how many. The order does not count, because some
+    """Sources with lines that were not there before, or are gone, and how many, then the sources taken out. The order does not count, because some
     pages shuffle their links. The files nearly always differ, because pages hold codes that change every time."""
     try:
         old = releases.current(root, new.corpus)
     except ReleaseError:
         return []
-    counts = {source: len(_lines(old, source) ^ _lines(new, source)) for source in dict.fromkeys(_ids(new) + _ids(old))}
-    return [f"{source} ({count} line{'' if count == 1 else 's'})" for source, count in counts.items() if count]
+    counts = {source: len(_lines(old, source) ^ _lines(new, source)) for source in _ids(new)}
+    return [f"{source} ({count} line{'' if count == 1 else 's'})" for source, count in counts.items() if count] + [
+        f"{source} (removed)" for source in _ids(old) if source not in counts]
 
 
 def _ids(release: Release) -> list[str]:

@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 4 (tracing) are now built; guardrail logging and the audit trail are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. All 12 tasks are now built. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -51,7 +51,7 @@ The agent adds four of its own:
 | Cost per question | Token counts; a price table in configuration | Token counts built; price table not found in the code | Tokens yes, money later |
 | Tool-call steps in a trace | The MCP server and the agent's lookups | Built | Yes |
 | Audit trail | The approval-gated agent: its actions and its approval step | Built, with one action (`save_report`) | Yes |
-| Azure and Bedrock port | | Not needed: a trace records whichever provider is configured | |
+| Azure port (Bedrock is set aside) | | Not needed: a trace records whichever provider is configured | |
 | pgvector store | | Not needed: tracing sits above the store interface | |
 
 Points about the existing plan:
@@ -82,7 +82,7 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 7: tracing
 
-**Tasks 1 to 4 are built**, in `app/trace.py` and `app/trace_text.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model.
+**Tasks 1 to 4 are built**, in `app/trace.py` and `app/trace_text.py`. Tracing added 12 ms per question: the median of 190 pairs, measured as section 6 describes, but with a fixed vector in place of the embedding model. With guardrail decisions as well it was 15 ms, measured the same way on 23 December 2026.
 
 1. **Trace store.** A new `app/trace.py`: a trace with timed steps, saved to SQLite, and deletion by age.
    *Done when:* a trace can be saved, read back and deleted by age in offline tests, and a failed write prints a warning instead of raising an error.
@@ -95,6 +95,18 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 8: guardrail logging
 
+**Tasks 5 to 8 are built.** On 23 December 2026 the traces matched the refusal eval on all 38 development questions, with `qwen3.5:9b` on this computer. The outcome is worked out from the recorded decisions alone, not from the trace's status. Every outcome, reply and token count was the same as in the last run before decisions were recorded.
+
+That run also showed that the relevance cut-off stopped none of the 38, so these questions do not test it. All four refusals by the model had extra text around the marker.
+
+Four choices the plan left open:
+
+- **An eval's traces go in their own file** beside its results in `evals/output/`, so 38 test questions do not swamp the counts of real ones.
+
+- **An exception is recorded only when it changed the decision**, so `exception` means that the question would otherwise have been refused. "Can I get a refund?" is `no_match`.
+- **An agent run gets its own trace**, because its lookup rules belong to no single question. `TraceStore.recent` returns questions unless it is asked for runs.
+- **The local-model check and the form confirmation are not recorded.** Both happen before a run starts, and a run that never started leaves no trace.
+
 5. **Say why the live-data check fired.** Return the rule that matched, or the exception that let the question through, instead of only yes or no.
    *Done when:* the reason is tested for each kind of rule, and every existing live-data test gives the same decision as before.
 6. **Record every guardrail decision.** One row per check that ran, the agent's lookup rules included: its name, its decision, a fixed reason code and the numbers behind it.
@@ -106,6 +118,8 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 9: audit trail
 
+**Tasks 9 to 11 are built**, in `app/audit.py`, `app/audit_text.py` and the gate in `app/approval.py`. `python -m app audit <corpus>` lists actions, an id shows one, and `--verify` looks for changes. `--verify <checksum>` also finds records cut off the end, if you noted that checksum earlier. There is one SQLite file a year. Details may only be numbers, so a place or a file name cannot be recorded by mistake. The file's rules also refuse `INSERT OR REPLACE`, which removes a record without setting off a delete rule. If the audit file cannot be written, the report is still shown, but not saved.
+
 9. **Audit store.** A separate file that can only be added to, with a command to verify it.
    *Done when:* tests show that editing, deleting or reordering a record is refused or detected.
 10. **Record the agent's actions.** `Gate.request` writes the proposal, the answer and the start before it calls `perform`, and the result after. This cannot be done in `app/agent_run.py`, which only sees the outcome.
@@ -114,6 +128,8 @@ Each task is one reviewable change with its tests. No hours are given, because t
     *Done when:* the demo answers "what did the agent do, and who allowed it?" from the record alone.
 
 ### Tool calls (any time after task 3)
+
+**Task 12 is built.** An agent run has one trace with a step per lookup, and shares its run id with its document questions and its audit records. `python -m app traces <corpus> <run id>` shows it as a whole. When an outside assistant calls a tool, each call leaves a trace of its own. Its `ask_documents` calls therefore leave two: the call, and the question. `--lookups` lists runs and calls, which are kept out of the list of questions.
 
 12. **Trace tool calls.** One step per call to `train_times`, `weather_forecast` or `ask_documents`: tool name, who chose it (model, checklist or outside assistant), duration, status and time of lookup. Leave out the argument values and the reply. One agent run asks several questions, so give the run an id and store it on each of its traces.
     *Done when:* a found, a failed and a refused lookup all appear, one agent run can be listed as a whole, and the leak test covers the arguments.
@@ -162,7 +178,7 @@ Reasons are fixed codes, never copied text:
 | Not covered | `exact`, or `marker_with_extra_text` |
 | Citations | `empty_reply`, `no_citation` or `unknown_citation` |
 | Community warning | Shown or not |
-| Agent's lookup rules | `no_such_tool`, `bad_inputs`, `not_in_form`, `repeat` or `limit`. The current messages are free text, so they need codes |
+| Agent's lookup rules | `no_such_tool`, `bad_inputs`, `not_in_form`, `repeat` or `limit`. The current messages are free text, so they need codes. The tool's name is kept only if it is one of the three known ones, because any other name is the model's own text |
 
 ### Example
 
@@ -197,7 +213,7 @@ No generate step appears because the model was never asked.
 | --- | --- | --- |
 | Traces and guardrail decisions | `data/<corpus>/traces.sqlite` | 30 days |
 | Question text, if turned on | A separate table in the same file | 7 days |
-| Agent run log (exists) | `data/<corpus>/runs/` | No limit today; see decision 8 |
+| Agent run log (no longer written; see decision 8) | `data/<corpus>/runs/` | Old files stay until the owner deletes them |
 | Audit trail | `data/<corpus>/audit/`, one file a year | Until the owner deletes a whole file |
 
 - `data/` and `*.sqlite` are already in `.gitignore`, so neither can be committed by accident. Results published in the README are counts only.
@@ -298,8 +314,8 @@ What an audit trail needs from the agent, checked against the code:
 | --- | --- |
 | One place that every action passes through | Yes: `Gate.request` |
 | An approval tied to exactly what is performed | Yes: the gate performs the same frozen object it showed, and keeps no approvals, so no expiry time is needed |
-| A stable id for each action | No: add in task 10 |
-| A list of which details are safe to record | No: add to each action in task 10 |
+| A stable id for each action | Yes, since task 10 |
+| A list of which details are safe to record | Yes, since task 10: `safe_details` on each action |
 
 ## 8. Decisions for the owner
 
@@ -309,8 +325,8 @@ What an audit trail needs from the agent, checked against the code:
 | 2 | Are tasks 1 to 3 the Week 3 request logging item? | **Decided**, 22 December 2026 | Yes, build them once |
 | 3 | Write tracing by hand, or add OpenTelemetry? | **Decided**, 22 December 2026 | OpenTelemetry, saving to SQLite on this computer through our own exporter. The recommendation had been to write it by hand |
 | 4 | Is tracing on by default? | **Decided**, 22 December 2026 | Yes, since it holds no text |
-| 5 | How long to keep records? | Traces **decided**, 22 December 2026; audit files open | Traces 30 days; audit files until deleted by hand |
+| 5 | How long to keep records? | Traces **decided**, 22 December 2026; audit files **provisional**, awaiting the owner | Traces 30 days; audit files until deleted by hand |
 | 6 | If the agent is not built, what happens to Week 9? | No longer needed | The agent is built, so the audit trail goes ahead |
 | 7 | Do Weeks 7-9 belong in this repo? | Settled by `PLAN.md` | Yes: it now says that all of it is part of this repo's plan. Each piece still needs the owner's go-ahead |
-| 8 | What happens to the agent's run log? | Open | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |
-| 9 | How does the audit trail say who acted? | Open | `agent` or `person`, never a name. One person uses this on their own computer, so a name adds personal data and no information |
+| 8 | What happens to the agent's run log? | **Provisional**, 23 December 2026: replaced, awaiting the owner. One commit, so it can be undone by itself. Old files are not deleted | Once tasks 10 and 12 work, replace it with the trace and the audit trail, which hold no trip details. Until then, delete runs after 30 days. The cost: you can no longer look back at what a trip's form said |
+| 9 | How does the audit trail say who acted? | **Provisional**, 23 December 2026: built as recommended, awaiting the owner | `agent` or `person`, never a name. One person uses this on their own computer, so a name adds personal data and no information |
