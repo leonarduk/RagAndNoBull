@@ -49,6 +49,21 @@ jobs:
       - run: python -m pip install -e ".[lint]"
       - run: ruff check .
 
+  # The type hints in app/. The extras are installed so that calls into those packages are checked too.
+  mypy:
+    name: mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[lint,pdf,certs,mcp,pgvector]"
+      - run: mypy
+
   # Fails when search finds fewer golden passages than the minimum in travel/ci/gate.json. Needs no model or download.
   retrieval:
     name: retrieval check
@@ -91,13 +106,14 @@ jobs:
   # One stable check name for the branch ruleset, whatever the matrix above contains.
   tests:
     name: tests
-    needs: [pytest, ruff, retrieval, pgvector]
+    needs: [pytest, ruff, mypy, retrieval, pgvector]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           PYTEST: ${{ needs.pytest.result }}
           RUFF: ${{ needs.ruff.result }}
+          MYPY: ${{ needs.mypy.result }}
           RETRIEVAL: ${{ needs.retrieval.result }}
           PGVECTOR: ${{ needs.pgvector.result }}
-        run: test "$PYTEST" = success && test "$RUFF" = success && test "$RETRIEVAL" = success && test "$PGVECTOR" = success
+        run: test "$PYTEST" = success && test "$RUFF" = success && test "$MYPY" = success && test "$RETRIEVAL" = success && test "$PGVECTOR" = success
