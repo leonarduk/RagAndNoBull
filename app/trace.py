@@ -221,18 +221,22 @@ def _has_guardrails(db: sqlite3.Connection) -> bool:
 
 
 def _ms(span: ReadableSpan) -> float:
+    assert span.start_time is not None and span.end_time is not None  # only finished spans are saved
     return round((span.end_time - span.start_time) / 1e6, 3)
 
 
-def _allowed(attributes: Mapping, names) -> str:
-    return json.dumps({name: attributes[name] for name in names if name in attributes}, sort_keys=True)
+def _allowed(attributes: Mapping | None, names) -> str:
+    found = attributes or {}
+    return json.dumps({name: found[name] for name in names if name in found}, sort_keys=True)
 
 
 class Trace:
     """One question's trace. With no arguments it records nothing, so code can use it without asking if tracing is on."""
 
     def __init__(self, tracer: Tracer | None = None, now: Callable[[], int] = time.time_ns, **fields):
-        self._tracer, self._chunks, self._cited = tracer or NoOpTracer(), [], set()
+        self._tracer = tracer or NoOpTracer()
+        self._chunks: list = []
+        self._cited: set = set()
         started, tick = now(), time.perf_counter_ns()  # the clock can be adjusted while a step runs; perf_counter cannot
         self._time = lambda: started + time.perf_counter_ns() - tick
         self._root = self._tracer.start_span("question", Context(), attributes=_present(fields), start_time=started)

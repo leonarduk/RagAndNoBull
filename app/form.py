@@ -87,7 +87,7 @@ def next_question(values: Values, request: str, settings: AgentSettings, today: 
     """What to ask the person next: about a doubtful date, or a missing field."""
     for field in settings.fields:
         if field.type == "date" and field.name in values:
-            if problem := _date_problem(parse_day(values[field.name]), request, today):
+            if problem := _date_problem(parse_day(as_text(values[field.name])), request, today):
                 return f"{problem} {field.ask}".strip()
         if field.required and field.name not in values:
             return field.ask

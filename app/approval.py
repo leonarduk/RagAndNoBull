@@ -19,7 +19,9 @@ Ask = Callable[[str], str]  # shows a prompt and returns what was typed
 
 
 class Action(Protocol):
-    kind: str
+    @property
+    def kind(self) -> str:
+        """What sort of action it is, such as save_report."""
 
     def describe(self) -> str:
         """Everything the person needs to see before deciding."""

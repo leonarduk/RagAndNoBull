@@ -71,8 +71,8 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
         return result
 
     form = "\n".join(f"{name}: {as_text(value)}" for name, value in values.items())
-    messages = [{"role": "system", "content": PROMPT.format(job=settings.job)},
-                {"role": "user", "content": f"Confirmed form:\n{form}"}]
+    messages: list[dict] = [{"role": "system", "content": PROMPT.format(job=settings.job)},
+                            {"role": "user", "content": f"Confirmed form:\n{form}"}]
     try:
         while calls := model.choose_tools(messages, offered):
             findings.turns += 1
@@ -147,8 +147,8 @@ def _missing(check: Check, values: Values, done: Sequence[Lookup]) -> list[dict]
         return []
     wanted = []
     for entry in values.get(check.each, ()) if check.each else [None]:
-        filled = {key: fill(template, {**values, check.each: entry} if check.each else values)
-                  for key, template in check.inputs.items()}
+        scope = values if entry is None else {**values, check.each: entry}
+        filled = {key: fill(template, scope) for key, template in check.inputs.items()}
         inputs = {key: value for key, value in filled.items() if value}
         if not any(lookup.tool == check.tool and _covers(lookup, inputs, check, entry) for lookup in done):
             wanted.append(inputs)

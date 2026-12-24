@@ -66,7 +66,8 @@ class AuditTrail:
         """What is wrong with this file; empty when every record follows from the one before."""
         records, triggers = self._read(path)
         problems = [f"the rule '{name}' is missing, so records could have been changed" for name in _TRIGGERS if name not in triggers]
-        previous, events = "", {}
+        previous = ""
+        events: dict[str, str] = {}  # the last event of each action
         for position, record in enumerate(records, start=1):
             if record["number"] != position:
                 return [*problems, f"record {position} is missing or out of order"]
@@ -115,7 +116,8 @@ class AuditedAction:
     """One action's records, which stay together in the file of the year it was proposed in."""
 
     def __init__(self, trail: AuditTrail, path: Path, kind: str, run_id: str):
-        self.id, self._trail, self._path, self._kind, self._run_id, self._last = uuid.uuid4().hex, trail, path, kind, run_id, None
+        self.id, self._trail, self._path, self._kind, self._run_id = uuid.uuid4().hex, trail, path, kind, run_id
+        self._last: str | None = None
 
     def add(self, event: str, actor: str, result: str = "", details: Mapping[str, int] | None = None, shown_sha256: str = "") -> None:
         """Record the next event. Out of order, such as a start without an approval, is an error."""

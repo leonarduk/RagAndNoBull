@@ -21,7 +21,7 @@ certs = ["certifi"]  # root certificates for fetch, needed on some Windows machi
 mcp = ["mcp>=2.4,<3"]  # the MCP server only
 pgvector = ["psycopg[binary]>=3.2,<4"]  # the PostgreSQL store only
 test = ["pytest>=8"]
-lint = ["ruff==0.16.10"]  # exact, because a new version can add rules and fail a pull request that changed nothing
+lint = ["ruff==0.16.10", "mypy==2.3.1", "types-PyYAML==6.0.12.20261223"]  # exact, because a new version can add rules and fail a pull request that changed nothing
 
 [tool.setuptools.packages.find]
 include = ["app*", "evals*", "showcase*"]
@@ -39,6 +39,12 @@ ignore = [
     "SIM102",  # one "if" instead of two nested ones
     "SIM117",  # one "with" instead of two nested ones
 ]
+
+# Checks the type hints. Needs Python 3.12 or later, because numpy's own hints do; the tests still cover 3.11.
+[tool.mypy]
+files = ["app"]
+check_untyped_defs = true
+warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

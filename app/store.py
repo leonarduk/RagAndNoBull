@@ -134,7 +134,8 @@ class SQLiteStore(Store):
             raise StoreModelMismatch(
                 f"index was built with embedding model '{stored}', not '{self.embedding_model}': re-index into a new store"
             )
-        self._dim = int(self._get_meta("dim")) if self._get_meta("dim") else None
+        dim = self._get_meta("dim")
+        self._dim = int(dim) if dim else None
 
     def _create_tables(self) -> None:
         self._db.executescript(

@@ -140,7 +140,8 @@ class PgVectorStore(Store):
                 return []
             if q.ndim != 1 or q.shape[0] != int(dim):
                 raise ValueError(f"query must be 1-D with {dim} dimensions")
-            conditions, values = [], []
+            conditions: list[str] = []
+            values: list = []
             for key, wanted in (filters or {}).items():
                 accepted = list(wanted) if isinstance(wanted, (list, tuple, set, frozenset)) else [wanted]
                 if key == "source_id":
@@ -154,7 +155,7 @@ class PgVectorStore(Store):
             rows = self._db.execute(self._sql(
                 "SELECT id, source_id, chunk_index, text, metadata, -(embedding OPERATOR(public.<#>) %s::public.vector) AS score "
                 f"FROM {{s}}.chunks {where} ORDER BY score DESC, id LIMIT %s"), (_literal(q), *values, k)).fetchall()
-        return [SearchHit(*row[:5], score=float(row[5])) for row in rows]
+        return [SearchHit(row[0], row[1], row[2], row[3], row[4], float(row[5])) for row in rows]
 
     def list_sources(self) -> list[SourceInfo]:
         with self._errors():

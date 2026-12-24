@@ -345,7 +345,7 @@ class OpenAIEmbedder(_OpenAICompat):
         if not vectors:
             return np.zeros((0, 0), dtype=np.float32)
         try:
-            matrix = np.asarray(vectors, dtype=np.float32)
+            matrix: np.ndarray = np.asarray(vectors, dtype=np.float32)
         except (TypeError, ValueError):  # not numbers, or not all the same length
             matrix = np.zeros(0)
         if matrix.ndim != 2 or not matrix.shape[1] or not np.isfinite(matrix).all():

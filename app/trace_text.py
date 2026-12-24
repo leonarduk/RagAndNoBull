@@ -137,7 +137,7 @@ def _outcome(trace: dict) -> tuple[str, str]:
         return "blocked: text must stay here", ("Not sent: the search found text that may not go to a hosted model. " + (
             f"It came from {', '.join(sources)}." if sources else "The trace does not record which source caused it."))
     if status == REJECTED:
-        wrong = _BAD_REPLY.get(_decision(trace, "citations").get("reason"), "The trace does not record what was wrong with it.")
+        wrong = _BAD_REPLY.get(_decision(trace, "citations").get("reason", ""), "The trace does not record what was wrong with it.")
         return "rejected: bad citations", f"The model replied, but without citing its sources properly, so the reply was not shown. {wrong}"
     if status == ERROR:
         failed = next((step["name"] for step in trace["steps"] if step["status"] == ERROR), None)
@@ -191,7 +191,7 @@ def _step(trace: dict, step: dict) -> str:
         return f"asked {trace.get(MODEL, 'the model')}{f' ({trace[PROVIDER]})' if PROVIDER in trace else ''}{tokens}"
     if name == "citations":
         return {NOT_COVERED: "the model said the chunks do not cover it: refused here", REJECTED: "are its citations valid? no: rejected here"
-                }.get(status, "are its citations valid? yes")
+                }.get(status or "", "are its citations valid? yes")
     return ""
 
 
