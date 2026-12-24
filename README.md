@@ -495,3 +495,5 @@ To repeat it, follow the steps above, then run `python -m evals travel refusal`.
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE). The code is source-available: free to read, run and modify for noncommercial purposes. Commercial use needs the author's permission.
+
+The licence covers this project's own code and writing. It does not cover text quoted or copied from third-party sources, which keeps its own licence: the passages quoted in a golden set (for [travel](travel/golden.csv), the credits are in [travel/NOTICE.md](travel/NOTICE.md)) and the pages committed for CI ([travel/ci/NOTICE.md](travel/ci/NOTICE.md)). The Wikivoyage passages are under CC BY-SA 4.0, a share-alike licence. What each travel source allows is in [docs/source-licences.md](docs/source-licences.md).

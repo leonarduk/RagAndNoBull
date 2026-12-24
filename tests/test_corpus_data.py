@@ -1,6 +1,8 @@
 """Consistency checks over every corpus folder (any top-level <corpus>/sources.yaml)."""
 import csv
 import hashlib
+import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -69,6 +71,21 @@ def test_the_travel_judge_gets_the_instructions_behind_the_published_scores():
 def test_the_notice_for_the_committed_pages_is_up_to_date():
     folder = ROOT / "travel" / "ci"
     assert (folder / gate.NOTICE).read_text(encoding="utf-8") == gate._notice(gate.committed_sources(folder.parent), folder)
+
+
+def test_the_travel_notice_credits_every_page_the_golden_set_quotes():
+    """Quoted text keeps its publisher's licence, so each quoted page needs its credit in travel/NOTICE.md."""
+    corpus = ROOT / "travel"
+    entries = {entry.id: entry for entry in load_sources(corpus / "sources.yaml")}
+    retrieved = {s["id"]: s["retrieved_on"] for s in json.loads((corpus / "snapshot.json").read_text(encoding="utf-8"))["sources"]}
+    quoted = Counter(passage.source_id for row in load_golden(corpus) for alternatives in parse_passages(row["expected_snippet"])
+                     for passage in alternatives if not passage.sha256)
+    expected = {f"| `{i}` | [{entries[i].title}]({entries[i].url}) | {entries[i].publisher} | {entries[i].licence} | {retrieved[i]} | {count} |"
+                for i, count in quoted.items()}
+    notice = (corpus / "NOTICE.md").read_text(encoding="utf-8")
+    listed = {line for line in notice.splitlines() if line.startswith("| `")}
+    assert listed == expected, f"travel/NOTICE.md and the quotes in golden.csv differ: {sorted(listed ^ expected)}"
+    assert f"quotes {sum(quoted.values())} short passages" in notice
 
 
 def test_a_python_version_question_is_live_only_next_to_a_date():
