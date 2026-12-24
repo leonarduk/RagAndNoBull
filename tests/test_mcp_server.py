@@ -218,7 +218,7 @@ def test_each_call_leaves_a_trace_without_its_inputs(tmp_path, capsys):
     assert [(step[TOOL], step["outcome"]) for step in steps] == [
         (name, result.structured_content["status"]) for (name, _), result in zip(calls, results)]
     assert steps[0]["outcome"] == "found" and steps[0]["looked_up_at"].startswith("2030-01-06") and steps[3]["outcome"] == "failed"
-    assert "zzsecret" in capsys.readouterr().err  # the server's log says why, the trace does not
+    assert "error: zzsecret" in capsys.readouterr().err  # the server's log says why, the trace does not
     saved = store.path.read_bytes()
     assert not [word for word in (b"zz", b"Alba", b"Brezo", b"2030-01-07") if word in saved]
 
