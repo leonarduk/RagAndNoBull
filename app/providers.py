@@ -102,6 +102,7 @@ class Config:
     chunk_size: int = 800
     chunk_overlap: int = 100
     store_path: str = "data/{corpus}/index.sqlite"
+    store_url_env: str = ""  # the environment variable with a PostgreSQL address; the index is in SQLite when this is empty
     hybrid: bool = False  # merge a keyword search into the vector search
     rerank: int = 0  # how many search results the rerank model puts in a new order; 0 is off
     tracing: bool = True  # save a trace of each question; see app/trace.py
@@ -203,6 +204,7 @@ def parse_config(data: dict) -> Config:
         chunk_size=int(chunking.get("size", 800)),
         chunk_overlap=int(chunking.get("overlap", 100)),
         store_path=str(store.get("path", "data/{corpus}/index.sqlite")),
+        store_url_env=str(store.get("postgres_url_env") or ""),
         hybrid=_flag("search", "hybrid", search.get("hybrid")),
         rerank=_count("search", "rerank", search.get("rerank")),
         **_tracing(data.get("tracing") or {}),
