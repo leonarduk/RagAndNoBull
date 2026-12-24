@@ -46,7 +46,8 @@ Status words: **Complete** = done and covered by offline tests or committed. **N
 | Tracing, which is also Week 3's request logging (Weeks 7-9, tasks 1-4) | Complete | `app/trace.py`: every question to `ask`, `serve`, `mcp` and the agent leaves a trace; a test looks for private text in the file after every outcome; adds 12 ms per question. `python -m app traces` shows why each was answered or refused |
 | Week 2 experiments | In progress | `README.md`: (1) title and headings in the embedded text, no clear effect, off by default; (2) chunk size and overlap, none better than 800/100; (3) hybrid keyword and vector search, no clear effect, off by default; (4) a reranker, no clear effect, off by default; (5) 5 passages instead of 10, no clear effect, 10 stays; (6) prompt wording for Q9, Q16, Q17 and Q20, nine versions, none kept; (7) a second check on each answer by the local model, two wordings, neither passed |
 | pgvector store, swap test (Week 2) | Not started |  |
-| CI quality gate, held-out run, write-up, demo (Week 3) | Not started |  |
+| CI quality gate (Week 3) | Built | `evals/gate.py`; not yet run on GitHub |
+| Held-out run, write-up, demo (Week 3) | Not started |  |
 
 ## Rules and design decisions
 
@@ -111,6 +112,7 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 | `evals/answers.py` | `python -m evals <corpus> answers`: a second model judges whether each answer is right and whether its sources support it |
 | `evals/agent.py`, `travel/agent_trips.yaml` | `python -m evals.agent <corpus>`: how well the model reads invented trips and chooses lookups |
 | `evals/compare.py` | `python -m evals.compare <before.json> <after.json>`: which questions got better or worse between two saved runs, with an exact sign test (rule 2) |
+| `evals/gate.py`, `travel/ci/` | `python -m evals.gate <corpus>`: the retrieval check in CI, on committed text and saved vectors; `--build` makes them again |
 | `evals/common.py` | Picks verified, not held-out questions; checks the index; Wilson interval |
 | `evals/retrieval.py`, `evals/__main__.py` | `python -m evals <corpus>`: recall@k, MRR and Wilson intervals over verified questions; checks the index against the snapshot; writes details to git-ignored `evals/output/` |
 | `tests/` | 437 offline tests; `conftest.py` provides the `store_factory` fixture that Week 2 extends with pgvector |
@@ -121,7 +123,6 @@ Sixteen modules in `app/` are built, plus the retrieval, refusal and answer eval
 **Planned**
 
 - A pgvector `Store` implementation behind the same contract tests (Week 2).
-- A `.github/` workflow running the eval subset and the quality gate (Week 3).
 
 ## Eval design rules
 
@@ -205,7 +206,7 @@ Weeks 2 and 3 add about 13 hours (7 and 6) and Week 2 is under way; it measures 
 
 ### Week 3: CI, hardening, write-up (about 6 hours)
 
-- Eval run in CI: gate on retrieval only. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
+- **Built:** eval run in CI: gate on retrieval only. The snapshot has 11 pages and 23 questions, and publishing it needs the owner's approval. The corpus is git-ignored and a standard GitHub runner has no index, model server or API key, so commit a small snapshot of sources whose licences are confirmed to allow redistribution, with precomputed embeddings for its chunks and questions. Set the threshold from the baseline on that subset. Run faithfulness, which needs the judge, manually and record it; do not gate on it.
 - Failure handling: empty retrieval, malformed documents, model errors, timeouts.
 - **Done:** structured request logging: steps, timings, models, token counts (cost is worked out from these) and retrieved chunk IDs. Question, answer and source text are not stored by default (see `DECISIONS.md`, 22 December 2026). This is tasks 1-3 of [the Weeks 7-9 plan](docs/plan-weeks-7-9.md), which overlaps with this week, so build it once.
 - Run the held-out questions once and record the result honestly.
