@@ -100,7 +100,8 @@ def evaluate(
 
     raw_dir = corpus_raw_dir(corpus_dir, data_root)
     documents = {s["id"]: read_document(raw_dir / read_meta(raw_dir, s["id"])["file"]).text for s in manifest["sources"]}
-    results = [_run(row, documents, store, embedder, ks[-1], hybrid, reranker) for row in rows]
+    results = [score_question(row, parse_passages(row["expected_snippet"]), documents, store, embedder, ks[-1], hybrid, reranker)
+               for row in rows]
     summary = {
         "corpus": corpus_dir.name,
         "snapshot": manifest["snapshot"],
@@ -147,9 +148,9 @@ def summarise(results: Sequence[QuestionResult], ks: Sequence[int], budgets: Seq
     }
 
 
-def _run(row: dict, documents: dict[str, str], store: Store, embedder: Embedder, k: int, hybrid: bool,
-         reranker: Reranker | None) -> QuestionResult:
-    needed = parse_passages(row["expected_snippet"])
+def score_question(row: dict, needed: list[list[Passage]], documents: dict[str, str], store: Store, embedder: Embedder, k: int,
+                   hybrid: bool = False, reranker: Reranker | None = None) -> QuestionResult:
+    """Search for one question and score the passages it needs. `documents` is the converted text of each source."""
     if not needed:
         raise EvalError(f"Q{row['id']} is answerable but has no expected passage")
     found = retrieve(row["question"], store, embedder, depth(k, reranker), hybrid=hybrid)

@@ -119,6 +119,7 @@ def test_the_numbers_and_sources_behind_a_decision_are_recorded(ask):
 def test_a_question_that_finds_nothing_records_no_score(ask, monkeypatch):
     monkeypatch.setattr("app.answer.retrieve", lambda *args, **options: [])
     assert ask(min_score=0.5)["guardrails"][-1] == {"check": "relevance", "decision": "refused", "reason": "nothing_found", "cutoff": 0.5}
+    assert decisions(ask(min_score=None))[-1] == ("relevance", "refused", "nothing_found")  # refused without a cut-off too
 
 
 def test_chunks_are_listed_in_the_order_the_model_saw_with_what_it_cited(ask):
