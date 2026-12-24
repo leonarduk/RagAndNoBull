@@ -20,7 +20,7 @@ def list_text(traces: Sequence[dict], total: int) -> str:
     rows = [("id", "time", "command", "length", "took", "outcome")]
     rows += [(trace["trace_id"][:8], _when(trace), trace.get("entry", "?"), str(trace.get("question_characters", "?")),
               _took(trace["ms"]), _outcome(trace)[0]) for trace in traces]
-    return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.", NO_TEXT, "", *_table(rows)])
+    return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.", NO_TEXT, "", *table(rows)])
 
 
 def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: int) -> str:
@@ -28,13 +28,13 @@ def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: 
     lines = [f"Decisions of the safety checks in {held} of {total} traces."]
     if held < total:
         lines.append("The rest hold none: they are from before decisions were recorded, or failed before the first check.")
-    table = [("check", "ran", "let through", "stopped", "warned", "reasons")]
+    rows_out = [("check", "ran", "let through", "stopped", "warned", "reasons")]
     for check in (*CHECKS, *sorted({name for name, *_ in rows} - set(CHECKS))):  # a newer version may have saved others
         found = [(decision, reason, count) for name, decision, reason, count in rows if name == check]
         count = lambda decision: sum(number for made, _, number in found if made == decision)
         reasons = ", ".join(f"{reason} {number}" for _, reason, number in found)
-        table.append((check, str(sum(number for *_, number in found)), str(count(ALLOWED)), str(count(REFUSED)), str(count(WARNED)), reasons))
-    return "\n".join([*lines, "", *_table(table), "", "A check that comes later runs less often, because an earlier one stopped the question.",
+        rows_out.append((check, str(sum(number for *_, number in found)), str(count(ALLOWED)), str(count(REFUSED)), str(count(WARNED)), reasons))
+    return "\n".join([*lines, "", *table(rows_out), "", "A check that comes later runs less often, because an earlier one stopped the question.",
                       "These are counts, not a score: they cannot say whether a decision was right."])
 
 
@@ -44,11 +44,11 @@ def trace_text(trace: dict) -> str:
     lines = [f"Trace {trace['trace_id']}",
              f"Asked {_when(trace)} with '{trace.get('entry', '?')}', {trace.get('question_characters', '?')} characters, "
              f"took {_took(trace['ms'])}", NO_TEXT, "", f"Outcome: {short}", reason, "", "Steps"]
-    lines += _table([(step["name"], _took(step["ms"]), _step(trace, step)) for step in trace["steps"]]) or ["  none"]
+    lines += table([(step["name"], _took(step["ms"]), _step(trace, step)) for step in trace["steps"]]) or ["  none"]
     if trace["chunks"]:
         asked = any(step["name"] == "generate" for step in trace["steps"])
         lines += ["", "Chunks, in the order the model read them (community sources last)" if asked else "Chunks found, in search order"]
-        lines += _table([("rank", "score", "cited", "source", "characters"),
+        lines += table([("rank", "score", "cited", "source", "characters"),
                          *((str(chunk["rank"]), f"{chunk['score']:.3f}", "yes" if chunk["cited"] else "", chunk["source_id"],
                             f"{chunk['start']}-{chunk['end']}") for chunk in trace["chunks"])])
     return "\n".join(lines)
@@ -160,6 +160,6 @@ def _took(ms: float) -> str:
     return f"{ms / 1000:.1f} s" if ms >= 1000 else f"{ms:.1f} ms"
 
 
-def _table(rows: Sequence[tuple[str, ...]]) -> list[str]:
+def table(rows: Sequence[tuple[str, ...]]) -> list[str]:
     widths = [max(map(len, column)) for column in zip(*rows)]
     return ["  " + "  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]

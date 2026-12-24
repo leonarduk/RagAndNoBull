@@ -11,6 +11,7 @@ except ImportError:
     pytest.skip("needs the mcp extra", allow_module_level=True)
 
 from app.answer import ANSWERED, Answer, Citation
+from app.audit import AuditTrail
 from app.cli import main
 from app.providers import ConfigError, FakeToolModel, parse_config, require_local
 from app.rag import RetrievedChunk
@@ -60,6 +61,13 @@ def files(tmp_path, folder):
     return sorted(path.iterdir()) if path.exists() else []
 
 
+def audited(tmp_path):
+    trail = AuditTrail(tmp_path / "data" / "audit")
+    [path] = trail.files()
+    assert trail.verify(path) == []
+    return [(record["event"], record["actor"]) for record in trail.read(path)]
+
+
 def test_a_confirmed_trip_is_looked_up_shown_and_saved(tmp_path):
     screen, asked = agent(tmp_path, "y", "y")
     [saved] = files(tmp_path, "reports")
@@ -69,6 +77,9 @@ def test_a_confirmed_trip_is_looked_up_shown_and_saved(tmp_path):
     [log] = files(tmp_path, "runs")
     events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert [event["event"] for event in events] == ["confirmed", "lookup", "lookup", "lookup", "approval"]
+    assert audited(tmp_path) == [("proposed", "agent"), ("approved", "person"), ("started", "agent"), ("done", "agent")]
+    trail = files(tmp_path, "audit")[0].read_bytes()
+    assert events[0]["run_id"].encode() in trail and not [word for word in (b"Alba", b"alba", b"suitcase") if word in trail]
     assert events[-1]["outcome"] == "done" and events[1]["inputs"]["origin"] == "Alba"
 
 
@@ -80,6 +91,7 @@ def test_nothing_happens_before_the_form_is_confirmed(tmp_path):
 
 def test_a_no_saves_nothing_but_still_shows_the_report(tmp_path):
     screen, _ = agent(tmp_path, "y", "")
+    assert audited(tmp_path) == [("proposed", "agent"), ("declined", "person")]
     assert "Direct trains, Alba to Brisa" in screen and "Not saved." in screen and not files(tmp_path, "reports")
 
 
