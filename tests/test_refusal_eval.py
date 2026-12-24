@@ -5,8 +5,9 @@ import pytest
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, Answer
 from app.cli import main as app_main
 from app.providers import FakeGenerator
+from app.rag import RetrievedChunk
 from app.trace import ALLOWED, REFUSED, WARNED, TraceStore, Tracing
-from evals.__main__ import main
+from evals.__main__ import _refusal_details, main
 from evals.refusal import ANSWER, REFUSE, RefusalResult, summarise
 from evals.trace_check import differences, outcome
 
@@ -38,6 +39,15 @@ def test_outcome_says_which_step_refused():
     assert result(REFUSE, NOT_COVERED).outcome == "not covered (model)"
     assert result(REFUSE, LIVE_DATA, model="").outcome == "live data"
     assert not result(ANSWER, REJECTED).correct and not result(REFUSE, REJECTED).correct
+
+
+def test_best_score_is_the_highest_score_wherever_its_chunk_is():
+    # answer_question moves community chunks to the end, so the best one can be last
+    chunks = [RetrievedChunk(rank=rank, score=score, source_id=f"s{rank}", chunk_index=0, text="", start=0, end=0,
+                             title="", url="", licence="", retrieved_on="", content_sha256="")
+              for rank, score in ((2, 0.2), (3, 0.5), (1, 0.9))]
+    answered = RefusalResult("1", "?", True, ANSWER, Answer(ANSWERED, "", "m", chunks=chunks), 2.0, 100)
+    assert _refusal_details(answered)["best_score"] == 0.9
 
 
 GOLDEN = (
