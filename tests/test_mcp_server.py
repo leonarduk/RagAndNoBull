@@ -212,7 +212,7 @@ def test_each_call_leaves_a_trace_without_its_inputs(tmp_path, capsys):
     calls = [("train_times", ROUTE), ("train_times", {**ROUTE, "destination": "zzplace"}), ("train_times", {**ROUTE, "date": "zzdate"}),
              ("ask_documents", {"question": "zzquestion"})]
     _, results = session(tmp_path, *calls, documents=cannot_open, tracing=Tracing(store))
-    traces, total = store.recent(9, TOOL_CALL)
+    traces, total = store.recent(9, about=TOOL_CALL)
     steps = [trace["steps"][0] for trace in reversed(traces)]
     assert total == 4 and store.recent(9) == ([], 0) and {step["chosen_by"] for step in steps} == {"assistant"}
     assert [(step[TOOL], step["outcome"]) for step in steps] == [
@@ -247,7 +247,7 @@ def test_train_status_is_offered_only_when_the_corpus_has_it(tmp_path):
     assert tool.annotations.read_only_hint and "Sample delays" in tool.description and "do not estimate it: reasons" in tool.description
     assert not result.is_error and result.structured_content["trains"][0]["state"] == "cancelled"
     assert invalid.is_error
-    steps = [trace["steps"][0] for trace in reversed(store.recent(9, TOOL_CALL)[0])]
+    steps = [trace["steps"][0] for trace in reversed(store.recent(9, about=TOOL_CALL)[0])]
     assert [(step[TOOL], step["outcome"]) for step in steps] == [("train_status", "found"), ("train_status", invalid.structured_content["status"])]
     assert steps[0]["looked_up_at"].startswith("2030-01-07T09") and b"Alba" not in store.path.read_bytes()
 

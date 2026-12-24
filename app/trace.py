@@ -108,9 +108,9 @@ class TraceStore(SpanExporter):
         except (sqlite3.Error, OSError) as exc:
             print(f"warning: old traces were not deleted: {exc}", file=sys.stderr)
 
-    def recent(self, limit: int, *about: str) -> tuple[list[dict], int]:
+    def recent(self, limit: int, about: str | tuple[str, ...] = QUESTION) -> tuple[list[dict], int]:
         """The newest traces about questions, or about the kinds named, newest first, and how many there are in all."""
-        about = about or (QUESTION,)
+        about = (about,) if isinstance(about, str) else about
         chosen = f"FROM traces WHERE coalesce(json_extract(fields, '$.about'), 'question') IN ({', '.join('?' * len(about))})"
         with self._reading() as db:
             if db is None:
