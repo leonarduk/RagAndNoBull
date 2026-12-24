@@ -131,8 +131,9 @@ class Timetable:
                 pair = _ride(self._calls.get(trip_id, ()), origins, destinations)
                 if pair is None:
                     continue
-                # _ride only returns calls that have the time needed here.
-                departs, arrives = (midnight + dt.timedelta(minutes=m) for m in (pair[0].departs, pair[1].arrives))  # type: ignore[arg-type]
+                leaves, gets_in = pair[0].departs, pair[1].arrives
+                assert leaves is not None and gets_in is not None  # _ride only returns calls that have them
+                departs, arrives = midnight + dt.timedelta(minutes=leaves), midnight + dt.timedelta(minutes=gets_in)
                 if departs.date() == day:
                     train = Train(number, service, self.stations.get(pair[0].stop_id, ""),
                                   self.stations.get(pair[1].stop_id, ""), departs, arrives)

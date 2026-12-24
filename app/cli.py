@@ -17,7 +17,7 @@ import yaml
 
 from app.agent_settings import AgentConfigError
 from app.answer import ANSWERED, COMMUNITY_LABEL, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
-from app.api import HOST, AskServer
+from app.api import AskServer
 from app.approval import Ask, ask_at_keyboard
 from app.audit import AuditError, AuditTrail, by_action
 from app.audit_text import action_text
@@ -285,8 +285,9 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
     except (OSError, OverflowError) as exc:
         print(f"error: cannot use port {args.port}: {exc}", file=sys.stderr)
         return 1
+    host = str(server.server_address[0])
     with server:
-        print(f"answering questions about {corpus.name} at http://{HOST}:{server.server_port}/ask "
+        print(f"answering questions about {corpus.name} at http://{host}:{server.server_port}/ask "
               "(Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()
