@@ -19,6 +19,7 @@ dependencies = [
 pdf = ["pypdf>=4"]
 certs = ["certifi"]  # root certificates for fetch, needed on some Windows machines
 mcp = ["mcp>=2.4,<3"]  # the MCP server only
+pgvector = ["psycopg[binary]>=3.2,<4"]  # the PostgreSQL store only
 test = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
