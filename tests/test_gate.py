@@ -148,7 +148,10 @@ def test_text_without_a_clear_licence_is_never_committed(corpus, change, capsys)
     assert "luggage is marked commit_text, but" in capsys.readouterr().err and not (corpus / "ci").exists()
 
 
-@pytest.mark.parametrize("text", ["{", "[]", "{}", '{"embedding_model": "x", "snapshot": "y", "questions": [], "minimum": {"5": 1}, "found": {"5": [], "10": []}}'])
+@pytest.mark.parametrize("text", ["{", "[]", "{}", '{"embedding_model": "x", "snapshot": "y", "questions": [], "minimum": {"5": 1}, "found": {"5": [], "10": []}}',
+                                  '{"embedding_model": "x", "snapshot": "y", "questions": [], "minimum": ["5", "10"], "found": {"5": [], "10": []}}',
+                                  '{"embedding_model": "x", "snapshot": "y", "questions": [], "minimum": {"5": "1", "10": "1"}, "found": {"5": [], "10": []}}',
+                                  '{"embedding_model": "x", "snapshot": "y", "questions": 5, "minimum": {"5": 1, "10": 1}, "found": {"5": [], "10": []}}'])
 def test_a_damaged_gate_file_is_a_clear_error(corpus, text, capsys):
     run(corpus, "--build")
     (corpus / "ci" / "gate.json").write_text(text, encoding="utf-8")

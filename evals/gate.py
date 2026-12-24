@@ -176,6 +176,9 @@ def check(corpus_dir: Path, config: Config) -> tuple[list[str], bool]:
     try:
         gate = json.loads((folder / GATE).read_text(encoding="utf-8"))
         missing = {"embedding_model", "snapshot", "questions"} - set(gate) or {str(k) for k in CUT_OFFS} - (set(gate["minimum"]) & set(gate["found"]))
+        if not missing and not (isinstance(gate["questions"], list) and all(
+                isinstance(gate["minimum"][str(k)], int) and isinstance(gate["found"][str(k)], list) for k in CUT_OFFS)):
+            raise TypeError("questions and found must hold lists, and minimum must hold whole numbers")
     except (ValueError, KeyError, TypeError) as exc:
         raise EvalError(f"{folder / GATE} is damaged: {exc!r}") from exc
     if missing:
