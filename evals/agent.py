@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None, model: ToolModel | None = None) -> int:
     except (ConfigError, ProviderError, AgentConfigError, LiveConfigError, EvalError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    started = dt.datetime.now()
+    started = dt.datetime.now()  # noqa: DTZ005 - local time, for the file's name
     summary = {"time": started.isoformat(timespec="seconds"), "provider": provider, **summary}
     path = Path(args.output) / f"{Path(args.corpus).name}-agent-{started:%Y%m%d-%H%M%S}.json"
     path.parent.mkdir(parents=True, exist_ok=True)

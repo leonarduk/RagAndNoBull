@@ -81,7 +81,7 @@ class AskHandler(BaseHTTPRequestHandler):
         except (ConfigError, ProviderError, RetrievalError, StoreError) as exc:
             self._log_failure(exc)
             self._send(503, {"error": "cannot answer now: the server's log has the reason"})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - the caller gets a clean error, the log gets the details
             self._log_failure(exc, unexpected=True)
             self._send(500, {"error": "unexpected error: the server's log has the reason"})
         else:

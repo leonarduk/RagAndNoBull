@@ -119,12 +119,12 @@ class TrainTimes:
             configured = any(set(found) <= set(ids) for ids in self.source.places.values())
             if not found or (len(found) > 1 and not configured):
                 names = sorted(timetable.stations[station] for station in found)
-                return [], [], dict(status=NEED_STATION, place=role, choices=names[:MAX_CHOICES], message=(
+                return [], [], {"status": NEED_STATION, "place": role, "choices": names[:MAX_CHOICES], "message": (
                     f"Several stations match the {role}. Ask which one is meant." if found else
-                    f"No station in this timetable matches the {role}. It may be spelled differently or served by others."))
+                    f"No station in this timetable matches the {role}. It may be spelled differently or served by others.")}
             stations[role] = found
         if set(stations["origin"]) & set(stations["destination"]):
-            return [], [], dict(status=INVALID, message="the origin and destination are the same place")
+            return [], [], {"status": INVALID, "message": "the origin and destination are the same place"}
         return stations["origin"], stations["destination"], None
 
     def timetable(self, newer: bool = False) -> tuple[Timetable, dt.datetime, dt.datetime | None]:

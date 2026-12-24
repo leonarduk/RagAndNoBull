@@ -68,7 +68,7 @@ def test_a_forecast_shows_its_place_source_and_time(weather, web):
         "not_included": ["official warnings"],
         "source": {"name": "Sample weather", "url": "https://example.test/", "credit": "Source: Sample", "licence": "CC BY 4.0",
                    "fetched_at": "2030-01-06T09:00:00Z", "looked_up_at": "2030-01-06T09:00:00Z"}}
-    path, query = web.queries[1]
+    _, query = web.queries[1]
     assert (query["latitude"], query["longitude"], query["start_date"]) == ("37.4", "-5.9", "2030-01-07")
 
 

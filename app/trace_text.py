@@ -85,7 +85,7 @@ def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: 
     rows_out = [("check", "ran", "let through", "stopped", "warned", "reasons")]
     for check in (*CHECKS, *sorted({name for name, *_ in rows} - set(CHECKS))):  # a newer version may have saved others
         found = [(decision, reason, count) for name, decision, reason, count in rows if name == check]
-        count = lambda decision: sum(number for made, _, number in found if made == decision)
+        count = lambda decision, found=found: sum(number for made, _, number in found if made == decision)
         reasons = ", ".join(f"{reason} {number}" for _, reason, number in found)
         rows_out.append((check, str(sum(number for *_, number in found)), str(count(ALLOWED)), str(count(REFUSED)), str(count(WARNED)), reasons))
     return "\n".join([*lines, "", *table(rows_out), "", "A check that comes later runs less often, because an earlier one stopped the question.",

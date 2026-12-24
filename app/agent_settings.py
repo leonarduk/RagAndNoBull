@@ -5,14 +5,13 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Union
 
 import yaml
 
 TYPES = ("text", "date", "time", "list")
 _NAME = re.compile(r"\{(\w+)\}")
 
-Value = Union[str, tuple]  # a list field holds a tuple of strings
+Value = str | tuple  # a list field holds a tuple of strings
 Values = Mapping[str, Value]
 
 

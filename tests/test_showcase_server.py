@@ -111,7 +111,7 @@ def test_a_search_that_finds_nothing_says_so_and_does_not_blame_the_cutoff(start
 
 def test_the_privacy_note_covers_what_the_safety_checks_record(start):
     server = start()
-    _, body, _ = call(server, "Any seats left tomorrow?")
+    call(server, "Any seats left tomorrow?")
     [saved], _ = server.service.traces.recent(1)
     assert "seats left" in json.dumps(server.service.traces.read(saved["trace_id"])["guardrails"])
     assert "the word on our list that matched" in server.service.about()["privacy"]
@@ -158,7 +158,7 @@ def test_the_page_says_what_it_is_and_lists_only_what_it_may_show(start):
     assert [(s["title"], s["retrieved_on"]) for s in about["sources"]] == [("Luggage rules", "2027-01-04"), ("Wiki guide", "2027-01-04")]
     assert "on this server" in about["privacy"] and "Don't include names" in about["privacy"] and "30 days" in about["privacy"]
     for path in ("/", "/page.js", "/page.css"):
-        status, body, headers = call(server, path=path)
+        status, _, headers = call(server, path=path)
         assert status == 200 and "script-src 'self'" in headers["Content-Security-Policy"] and headers["Server"] == "ragandnobull"
     assert call(server, path="/health")[0] == 200 and call(server, path="/../pyproject.toml")[0] == 404
     assert call(server, path="/", headers={"Host": "evil.test"})[0] == 403

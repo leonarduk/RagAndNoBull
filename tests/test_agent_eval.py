@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -27,7 +28,7 @@ def corpus(tmp_path):
     folder = tmp_path / "travel"
     folder.mkdir()
     for name in ("agent.yaml", "live.yaml", "settings.yaml"):
-        (folder / name).write_bytes(open(f"travel/{name}", "rb").read())
+        (folder / name).write_bytes(Path("travel", name).read_bytes())
     (folder / "agent_trips.yaml").write_text(TRIPS)
     return folder
 

@@ -223,7 +223,7 @@ def _minutes(text: str) -> int | None:
 
 def _date(text: str) -> dt.date:
     try:
-        return dt.datetime.strptime(text, "%Y%m%d").date()
+        return dt.datetime.strptime(text, "%Y%m%d").date()  # noqa: DTZ007 - a day has no time zone
     except ValueError:
         raise GtfsError(f"not a date: {clean(text)!r}") from None
 
