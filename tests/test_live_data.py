@@ -1,6 +1,6 @@
 import pytest
 
-from app.live_data import LiveDataError, LiveDataRules, load_live_data
+from app.live_data import LiveDataDecision, LiveDataError, LiveDataRules, load_live_data
 
 RULES = LiveDataRules("Look elsewhere.", always=("exchange rate",), with_specific_time=("ticket", "open"), unless=("refund",))
 
@@ -25,6 +25,20 @@ def test_rules_and_general_questions_are_not_live(question):
 
 def test_always_phrases_need_no_time():
     assert RULES.matches("What is the exchange\nrate?")
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("What is the EXCHANGE RATE?", (True, "always", "exchange rate", False)),
+    ("What is the exchange rate today?", (True, "always", "exchange rate", True)),
+    ("Are there tickets on Friday?", (True, "with_specific_time", "ticket", True)),
+    ("Can I get a refund on tomorrow's ticket?", (False, "exception", "refund", True)),
+    ("Can I get a refund at the exchange rate?", (False, "exception", "refund", False)),
+    ("Can I get a refund?", (False, "no_match", None, False)),  # nothing live, so the exception changed nothing
+    ("What does a ticket cost?", (False, "no_match", None, False)),
+    ("Do I need a passport tomorrow?", (False, "no_match", None, True)),
+])
+def test_the_reason_names_the_rule_but_not_the_date(question, expected):
+    assert RULES.check(question) == LiveDataDecision(*expected)
 
 
 def test_settings_are_optional_but_must_be_well_formed(tmp_path):

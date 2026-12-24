@@ -295,14 +295,14 @@ def tool_server(corpus: Path, args, generator: Generator | None):
 def _agent(corpus: Path, args, generator, ask: Ask) -> int:
     server = tool_server(corpus, args, generator)  # first, because it says so when the optional packages are missing
     from app import agent_run
-    open_tracing(corpus, args)  # as in _mcp
+    tracing = open_tracing(corpus, args)
     if generator is None:
         config = load_config(args.config)
         for role in ("generate",) if args.embedder == "hash" else ("embed", "generate"):
             require_local(config.role(role))
         print(check_role(config.role("generate"), probe=True))
         generator = build_generator(config)
-    return agent_run.run(args.request, corpus, Path(args.data_root) / corpus.name, generator, server, ask)
+    return agent_run.run(args.request, corpus, Path(args.data_root) / corpus.name, generator, server, ask, tracing=tracing)
 
 
 def _ask(corpus: Path, args, generator: Generator | None) -> int:

@@ -8,8 +8,10 @@ from datetime import datetime
 from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
-from app.trace import ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER
+from app.live_data import ALWAYS, EXCEPTION
+from app.trace import ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, WARNED
 
+_BAD_REPLY = {"empty_reply": "It was empty.", "no_citation": "It cited nothing.", "unknown_citation": "It cited a source it was not given."}
 NO_TEXT = "Traces never hold the question or the answer. Recognise one by its time, command and question length."
 
 
@@ -43,10 +45,11 @@ def _outcome(trace: dict) -> tuple[str, str]:
     ran = {step["name"] for step in trace["steps"]}
     if status == ANSWERED:
         cited = sum(chunk["cited"] for chunk in chunks)
-        return "answered", f"The model answered from {_chunks(len(chunks))} and cited {cited}."
+        return "answered", f"The model answered from {_chunks(len(chunks))} and cited {cited}." + (
+            " A warning was shown, because it cites community-written sources next to others."
+            if _decision(trace, "community_warning").get("decision") == WARNED else "")
     if status == LIVE_DATA:
-        return "refused: needs live data", ("Refused before searching: the wording matched the live-data check, so stored documents "
-                                            "could not answer it. The trace does not record which rule matched.")
+        return "refused: needs live data", f"Refused before searching, because stored documents could not answer it: {_live_reason(trace)}."
     if status == NOT_COVERED and "generate" not in ran:
         if not chunks:
             return "refused: nothing found", "Refused before asking the model: the search found nothing."
@@ -57,11 +60,12 @@ def _outcome(trace: dict) -> tuple[str, str]:
         return "refused: model found no answer", (f"Refused by the model: it read {_chunks(len(chunks))} and replied that they do not "
                                                   "contain the answer.")
     if status == BLOCKED:
-        return "blocked: text must stay here", ("Not sent: the search found text that may not go to a hosted model. "
-                                                "The trace does not record which source caused it.")
+        sources = _decision(trace, "hosted_model").get("sources")
+        return "blocked: text must stay here", ("Not sent: the search found text that may not go to a hosted model. " + (
+            f"It came from {', '.join(sources)}." if sources else "The trace does not record which source caused it."))
     if status == REJECTED:
-        return "rejected: bad citations", ("The model replied, but without citing its sources properly, so the reply was not shown. "
-                                           "The trace does not record what was wrong with it.")
+        wrong = _BAD_REPLY.get(_decision(trace, "citations").get("reason"), "The trace does not record what was wrong with it.")
+        return "rejected: bad citations", f"The model replied, but without citing its sources properly, so the reply was not shown. {wrong}"
     if status == ERROR:
         failed = next((step["name"] for step in trace["steps"] if step["status"] == ERROR), None)
         where, kind = f"in the step '{failed}'" if failed else "outside the steps below", trace.get(ERROR_TYPE, "unknown error")
@@ -70,13 +74,28 @@ def _outcome(trace: dict) -> tuple[str, str]:
     return "unknown", "The trace does not record an outcome."
 
 
+def _decision(trace: dict, check: str) -> dict:
+    """What this check recorded, or nothing: traces from before 23 December 2026 hold no decisions."""
+    return next((row for row in trace.get("guardrails", ()) if row["check"] == check), {})
+
+
+def _live_reason(trace: dict) -> str:
+    row = _decision(trace, "live_data")
+    if "phrase" not in row:
+        return "the wording matched the live-data check. The trace does not record which rule"
+    if row["reason"] == ALWAYS:
+        return f"it contains '{row['phrase']}', which always needs live information"
+    return f"it contains '{row['phrase']}' and names a specific day, date or time"
+
+
 def _step(trace: dict, step: dict) -> str:
     """What a step did, with its numbers."""
     if step["status"] == ERROR:
         return f"failed: {step.get(ERROR_TYPE, 'unknown error')}"
     name, status, asked = step["name"], trace.get("status"), any(other["name"] == "generate" for other in trace["steps"])
     if name == "live_data":
-        return "does it need live information? " + ("yes: refused here" if status == LIVE_DATA else "no")
+        return "does it need live information? " + ("yes: refused here" if status == LIVE_DATA else "no") + (
+            f", because '{row['phrase']}' shows it is about a rule" if (row := _decision(trace, "live_data")).get("reason") == EXCEPTION else "")
     if name == "embed":
         model = trace.get("embedding_model", "the embedding model").partition(" document_prefix=")[0]  # saved with its settings
         return f"turned the question into a vector with {model}"

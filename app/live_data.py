@@ -25,11 +25,21 @@ _SPECIFIC_TIME = re.compile(
     rf"|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[:.]\d{{2}}|\d{{1,2}} ?[ap]m)\b",
     re.IGNORECASE,
 )
+ALWAYS, WITH_SPECIFIC_TIME, EXCEPTION, NO_MATCH = "always", "with_specific_time", "exception", "no_match"
 _KEYS = {"message", "always", "with_specific_time", "unless"}
 
 
 class LiveDataError(Exception):
     """The corpus settings are malformed."""
+
+
+@dataclass(frozen=True)
+class LiveDataDecision:
+    """Why a question counts as live, or not. It holds nothing that was typed: the phrase is as the settings write it."""
+    live: bool
+    reason: str  # ALWAYS or WITH_SPECIFIC_TIME when live; EXCEPTION when only an "unless" phrase stopped it; otherwise NO_MATCH
+    phrase: str | None = None  # the phrase in the settings that decided it
+    specific_time: bool = False  # the question names a day, date or time; not which one
 
 
 @dataclass(frozen=True)
@@ -40,10 +50,20 @@ class LiveDataRules:
     unless: tuple[str, ...] = ()  # phrases showing the question is about a rule after all
 
     def matches(self, question: str) -> bool:
+        return self.check(question).live
+
+    def check(self, question: str) -> LiveDataDecision:
         text = " ".join(question.replace("\u2019", "'").split())
-        if _has_any(text, self.unless):
-            return False
-        return _has_any(text, self.always) or bool(_SPECIFIC_TIME.search(text) and _has_any(text, self.with_specific_time))
+        timed = bool(_SPECIFIC_TIME.search(text))
+        reason, phrase = ALWAYS, _first(text, self.always)
+        if phrase is None and timed:
+            reason, phrase = WITH_SPECIFIC_TIME, _first(text, self.with_specific_time)
+        if phrase is None:
+            return LiveDataDecision(False, NO_MATCH, None, timed)
+        exception = _first(text, self.unless)
+        if exception is not None:
+            return LiveDataDecision(False, EXCEPTION, exception, timed)
+        return LiveDataDecision(True, reason, phrase, timed)
 
 
 def load_live_data(corpus_dir: str | Path) -> LiveDataRules | None:
@@ -67,6 +87,6 @@ def load_live_data(corpus_dir: str | Path) -> LiveDataRules | None:
     return LiveDataRules(message=str(section["message"]), **lists)
 
 
-def _has_any(text: str, phrases: tuple[str, ...]) -> bool:
-    """Whole words only, ignoring case, with an optional plural s on the last word."""
-    return any(re.search(rf"(?<!\w){re.escape(phrase)}s?(?!\w)", text, re.IGNORECASE) for phrase in phrases)
+def _first(text: str, phrases: tuple[str, ...]) -> str | None:
+    """The first phrase found: whole words only, ignoring case, with an optional plural s on the last word."""
+    return next((phrase for phrase in phrases if re.search(rf"(?<!\w){re.escape(phrase)}s?(?!\w)", text, re.IGNORECASE)), None)
