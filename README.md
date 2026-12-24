@@ -2,27 +2,93 @@
 
 A RAG service that cites its sources, refuses what they can't support, and measures its own accuracy.
 
-**Status: work in progress.** Retrieval and refusal baselines are below, with a first, provisional result for answer quality that no person has checked yet. Numbers are published here as they exist, because a project called RagAndNoBull should not make claims it cannot back up.
+Its first subject is travel rules for Spain and Portugal, from 15 public web pages. Questions are answered on a laptop with local models.
+
+## Results at a glance
+
+| Question | Result | 95% interval |
+| --- | --- | --- |
+| Does search find every passage an answer needs? (10 passages) | 28 of 29 | 83-99% |
+| Does it refuse what the sources can't answer? | 7 of 9 | 45-94% |
+| Does it wrongly refuse what they can? | 1 of 29 | 1-17% |
+| Are the answers right? **Provisional:** marked by a second model | 20 of 29 | 51-83% |
+| Is every claim backed by the sources? **Provisional:** as above | 20 of 30 | 49-81% |
+
+Of the 38 questions, 29 have an answer in the sources and 9 should be refused. The last two totals differ because 1 of the 29 was refused and 2 others were answered that should have been refused: 28 + 2 = 30.
+
+- **The weak spot is the answers, not the search.** The marking model also missed real mistakes: a second reading by Claude, an AI model, found 16 to 19 right, not 20. No person has checked either.
+- **These are the 38 questions used while building it,** so expect worse on new ones. Another 12 are held back and have not been run.
+- **Seven experiments, and none was kept:** no change was clearly better. [What was tried](#week-2-experiments).
+- **Speed:** about 3.5 seconds and 2,300 tokens per answer on a laptop graphics card, with no fee per question. Only the second model that marks answers in the eval is paid.
+
+The [one-page write-up](docs/write-up.md) tells the whole story. [Full results](#results) and [how to repeat them](#run-it-yourself) are below.
+
+## How it works
+
+```mermaid
+flowchart TD
+    subgraph prepare [Once per subject]
+        pages[Public web pages] --> text[Convert to text] --> chunks[Split into 800-character chunks] --> vectors[Turn each chunk into a vector] --> index[(Index)]
+    end
+    question([Question]) --> live{Needs live data?}
+    live -- yes --> refuse([Refuse, and say where to look])
+    live -- no --> search[Find the 10 closest chunks]
+    index --> search
+    search --> close{Close enough?}
+    close -- no --> uncovered([Not covered])
+    close -- yes --> model[Local model writes an answer from those chunks]
+    model -- it finds no answer in them --> uncovered
+    model --> cited{Cites chunks it was given?}
+    cited -- no --> rejected([Reject the answer])
+    cited -- yes --> answer([Answer with sources and dates])
+```
+
+Each subject is a folder of settings, sources and test questions. A [second subject](#second-subject-first-run-before-any-fix-23-december-2026) tests that: running it needed one code change, and it showed two faults in how pages become text. All are fixed. The [wiki](https://github.com/leonarduk/RagAndNoBull/wiki) explains each step in plain language.
 
 ## What it is meant to do
 
 - Answer questions from a small set of public documents, with numbered citations and the date each source was retrieved.
 - Say "not covered" when the sources do not support an answer, and decline questions that need live data (anything tied to a specific day, departure or current availability).
-- Come with an eval harness: a hand-written golden set, retrieval metrics (recall@k, MRR), answer checks (faithfulness, citation correctness) and refusal correctness, run in CI against a quality gate.
+- Come with an eval harness: a hand-written golden set, retrieval metrics (recall@k, MRR), answer checks (faithfulness, citation correctness) and refusal correctness. CI fails when retrieval gets worse.
 
 ## Rules for this repo
 
 - Public sources only. Each source is listed in the corpus's `sources.yaml` (for example `travel/sources.yaml`) with its licence and retrieval date.
-- Documents are not committed unless their licence allows redistribution; the repo holds URLs and a download script instead.
+- Documents are not committed unless their licence allows redistribution; the repo holds URLs and a download script instead. The one exception so far is the text of 11 official pages in [travel/ci](travel/ci/NOTICE.md), for the check in CI.
 - No personal data, private documents or API keys, ever.
-- The model layer sits behind a small provider interface, so local models, hosted APIs and cloud providers can be swapped by configuration.
+- The model layer sits behind a small provider interface, so local models, hosted APIs and cloud providers can be swapped by configuration. [Azure OpenAI](docs/azure.md) is supported but has only been tested offline.
 
 ## Roadmap
 
 1. Ingestion, chunking, storage, retrieval, cited answers and refusal layers.
 2. Golden set, baseline numbers and a results table.
 3. Experiments: chunking, hybrid retrieval, reranking, top-k, refusal prompts. Each change measured and logged.
-4. CI quality gate on retrieval and faithfulness.
+4. CI quality gate on retrieval. Answer quality needs a model, so it is measured by hand-started runs.
+
+## Run it yourself
+
+**Check the search in a minute, with no model or download.** You need Python 3.11 or later:
+
+```
+git clone https://github.com/leonarduk/RagAndNoBull
+cd RagAndNoBull
+pip install -e '.[test]'
+python -m evals.gate travel
+pytest
+```
+
+**Ask questions.** Install [Ollama](https://ollama.com), which runs models on your computer. The answer model needs about 6 GB of graphics memory; without that it is slow.
+
+```
+ollama pull nomic-embed-text
+ollama pull qwen3.5:9b
+cp config.example.yaml config.yaml
+python -m app fetch travel
+python -m app ingest travel
+python -m app ask travel "How long must my passport be valid to enter Portugal?"
+```
+
+**Repeat the results.** `python -m evals travel` scores the search and `python -m evals travel refusal` the refusals. Both stop if your downloads differ from the snapshot the published numbers used. The pages do change, so expect that: run `python -m app snapshot travel` to record your own, and treat your scores as a new baseline. Only the check in the first block repeats exactly.
 
 ## Ask over HTTP
 
@@ -48,7 +114,7 @@ The reply is JSON. `status` is `answered`, `live_data`, `not_covered` or `reject
 
 ## Traces
 
-Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found and the token counts. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
+Each question leaves a trace in `data/<corpus>/traces.sqlite`, on your own computer: the steps it went through, how long each took, the chunks found, the token counts, and what each safety check decided and why. It never holds the question, the answer or any source text. The time and the sources used still show what a question was about, so treat the file as private.
 
 Traces are deleted after 30 days. To change that, or to turn tracing off, edit `tracing` in `config.yaml`. Traces are made with [OpenTelemetry](https://opentelemetry.io/), but nothing is sent anywhere.
 
@@ -61,9 +127,17 @@ python -m app traces travel 26de53c8
 
 The list shows the time, the command used and the question's length, because the question itself is not saved.
 
+The agent's runs and an assistant's tool calls are listed with `--lookups`: which tool, who chose it, how long it took and how it went, but not what was looked up.
+
+To count what each safety check decided, over all the traces kept:
+
+```
+python -m app traces travel --guardrails
+```
+
 ## Live train times and weather
 
-An MCP server lets an AI assistant look up scheduled Renfe trains and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
+An MCP server lets an AI assistant look up scheduled Renfe trains, today's delays and cancellations, and the weather forecast in Spain and Portugal, and ask the stored documents. Install its packages, then have your assistant start the second command from this folder:
 
 ```
 pip install -e '.[mcp]'
@@ -72,7 +146,7 @@ python -m app mcp travel
 
 These packages need version 2 of `mcp`. If another program on your computer needs version 1, install them in a [virtual environment](https://docs.python.org/3/library/venv.html) instead.
 
-Each live result shows its source and the time of the lookup. It cannot give ticket prices, seats or delays. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
+Each live result shows its source and the time of the lookup. It cannot give ticket prices or seats, and it knows about delays for today only. Asking the documents also needs `fetch`, `ingest` and the models set up. The sources, their terms and the design are in [docs/mcp-live-travel.md](docs/mcp-live-travel.md).
 
 Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocidad-larga-distancia-y-media-distancia) (Origen de los datos: Renfe Operadora), CC BY 4.0. [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
 
@@ -82,7 +156,56 @@ Train data: [Renfe Data](https://data.renfe.com/dataset/horarios-de-alta-velocid
 python -m app agent travel "Madrid to Seville tomorrow after 3pm, one UK passport, one large suitcase"
 ```
 
-It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
+It shows what it understood and waits for your yes. Then a local model chooses what to look up, and code adds anything it missed, writes a report with sources, and asks before saving it. It needs the `mcp` packages above and the models set up, and it refuses a model that isn't on your computer, because trip details are personal. Each request to save, your answer and the result are recorded in `data/<corpus>/audit/`, without any trip details, and nothing is saved if that record can't be written. `python -m app audit travel` shows who allowed what, and `--verify` checks that no record was changed. How it works, and how well: [docs/agent-design.md](docs/agent-design.md).
+
+## The retrieval check in CI
+
+`python -m evals.gate travel` runs on every pull request, in about a second, with no model, key or download. It chunks, indexes and searches the 11 pages in `travel/ci`, using vectors saved from the real embedding model, and fails if fewer golden questions find every passage they need.
+
+- **Today:** 20 of 23 questions at k=5 and 22 of 23 at k=10, which are also the minimums. The check compares the count, so one question lost and another gained still passes. It prints the name of each.
+- **Does it catch anything?** Turning on hybrid search drops k=5 to 16 of 23, and the check fails and names the four questions.
+- **What it leaves out:** answers, refusals, and the Renfe and Wikivoyage pages. With fewer pages to confuse search, its scores are not comparable with the full results below.
+- **After changing the chunks, the pages or a question,** the saved vectors no longer fit and the check stops. Run it with `--build` on a computer with the downloads and the embedding model. A build can raise the minimum but never lowers it. It refuses to stop checking a question unless you add `--drop-questions`.
+
+## Keep the index in PostgreSQL (optional)
+
+The index is a SQLite file by default. PostgreSQL with pgvector gives the same results, and suits an index that several programs share. To try it on your own computer with Docker:
+
+```
+pip install -e '.[pgvector]'
+docker run -d --name rag-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg16
+```
+
+That server has no password, so keep it to your own computer. On a managed server, an administrator may have to run `CREATE EXTENSION vector WITH SCHEMA public;` first. After `ingest`, a user with only `USAGE` on the schema and `SELECT` on its tables can search. Set `RAG_POSTGRES_URL` to `postgresql://postgres@127.0.0.1:5432/postgres`, remove the `#` before `postgres_url_env` in `config.yaml`, and run `ingest` again.
+
+| On 442 travel chunks (23 December 2026) | SQLite | pgvector |
+| --- | --- | --- |
+| Every passage found, k=5 / k=10 | 24/29 / 28/29 | 24/29 / 28/29 |
+| One search, median of 200 | 1.4 ms | 4.7 ms |
+| Open the index and search, as `ask` does | 10 ms | 23 ms |
+
+The top 10 was the same, in the same order, for all 200 test searches. At this size the choice makes no difference to answers, and both times are tiny next to the 3.5 seconds the answer takes.
+
+## Skills map
+
+What is built, where the code is, and the evidence for it.
+
+| Skill | Code | Evidence | Explained |
+| --- | --- | --- | --- |
+| Turning web pages into searchable text | [documents.py](app/documents.py), [chunking.py](app/chunking.py) | [Experiment 2](#week-2-experiments): four chunk sizes compared | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
+| Vector search, written by hand | [store.py](app/store.py), [rag.py](app/rag.py) | 28/29 at k=10 | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
+| A second store behind the same interface (PostgreSQL) | [store_pgvector.py](app/store_pgvector.py) | [Same results as SQLite](#keep-the-index-in-postgresql-optional), same contract tests | |
+| Keyword search and rank fusion | [keywords.py](app/keywords.py) | Experiment 3: no clear effect, off | [Top-k retrieval](https://github.com/leonarduk/RagAndNoBull/wiki/Top-k-retrieval) |
+| Reranking | [rag.py](app/rag.py) | Experiment 4: no clear effect, off | [Reranking](https://github.com/leonarduk/RagAndNoBull/wiki/Reranking) |
+| Answers with checked citations | [answer.py](app/answer.py) | 20/29 right, provisional | [Cited answers](https://github.com/leonarduk/RagAndNoBull/wiki/Cited-answers) |
+| Refusing | [live_data.py](app/live_data.py), [answer.py](app/answer.py) | 7/9 refused, 1/29 wrongly | [Refusals](https://github.com/leonarduk/RagAndNoBull/wiki/Refusals) |
+| Measuring retrieval | [retrieval.py](evals/retrieval.py), [compare.py](evals/compare.py) | Counts, intervals and paired tests | [Retrieval eval](https://github.com/leonarduk/RagAndNoBull/wiki/Retrieval-eval) |
+| Using a model as a judge, and its limits | [answers.py](evals/answers.py) | It missed four contradictions | [Answer eval](https://github.com/leonarduk/RagAndNoBull/wiki/Answer-eval) |
+| Quality gate in CI | [gate.py](evals/gate.py) | [Fails on a worse search setting](#the-retrieval-check-in-ci) | |
+| Tools for AI assistants (MCP) | [mcp_server.py](app/mcp_server.py) | [test_mcp_server.py](tests/test_mcp_server.py) | [Live lookups](https://github.com/leonarduk/RagAndNoBull/wiki/Live-lookups) |
+| An agent that needs approval | [agent_run.py](app/agent_run.py), [approval.py](app/approval.py) | [15 invented trips](docs/agent-design.md#testing): 0 of 5 planted instructions got through | [Trip agent](https://github.com/leonarduk/RagAndNoBull/wiki/Trip-agent) |
+| Tracing without storing private text | [trace.py](app/trace.py) | [test_trace_commands.py](tests/test_trace_commands.py) looks for private text after every outcome | [Tracing](https://github.com/leonarduk/RagAndNoBull/wiki/Tracing) |
+| Keeping restricted text away from hosted models | [sources.py](app/sources.py), [providers.py](app/providers.py) | [test_local_only.py](tests/test_local_only.py) | [Ingestion](https://github.com/leonarduk/RagAndNoBull/wiki/Ingestion) |
 
 ## The public page
 
@@ -296,6 +419,36 @@ To repeat the outcome scores, run `python -m evals travel refusal -k 5`, with an
 - **Added time:** about 3 seconds per answer for A and 4 for B (medians), when nothing else was using the model.
 - **Limits:** 27 of the 104 calls took over 12 seconds, probably because other work was using the model. Those verdicts are kept. Each wording had already missed a mark in its first run, on replies checked at normal speed. No person has checked the labels: 18 of the 26 rest only on Claude's reading, including all eight bad Q44 replies. Without Q44's bad replies, both wordings still miss the mark for Q12.
 - **Setup:** `qwen3.5:9b`, temperature 0, thinking off, through Ollama's own address, which gives an error if a prompt is too long. The longest was 2,394 tokens. Snapshot and golden set as for experiment 4.
+
+### Second subject: first run, before any fix (23 December 2026)
+
+Can the service take on a new subject with only a new folder? `python-docs/` holds four pages of Python documentation and 12 questions: 8 with an answer, 4 that should be refused. The pass rule was fixed before the first download, and nothing in `app/` or `evals/` was changed for this run.
+
+**Every step ran:** download, snapshot, passage check, indexing, search, `ask`, the web endpoint, and the retrieval and refusal evals. **It is not a clean pass**, because the answer eval's judge is told it is grading "travel rules" (`evals/answers.py`). That eval sends replies to a paid model and was not run.
+
+**Fixed since:** the subject is now a line in each corpus's `settings.yaml`. Travel's judge gets exactly the same instructions as before, so its scores still stand. Code keeps its indentation, and `role="main"` now marks the content of a page, so footers and "¶" marks are left out. All 15 travel pages convert to exactly the same text as before, so their index and scores did not need a new run.
+
+After those fixes, on the same 12 questions: every passage found for 6/8 at k=5 and 7/8 at k=10, with refusals unchanged. That is too few questions to call it an improvement. The Q8 passage is still not found, but the reply now says the version is not stated instead of giving a wrong one. `--no-pip` is still offered. Nothing was tuned for either.
+
+| Measure | Result |
+|---|---|
+| Every passage found, k=5 / k=10 | 4/8 / 7/8 |
+| Refused when it should be | 4/4 |
+| Wrongly refused | 0/8 |
+
+With so few questions these scores show that the evals work on a new subject, not how good the answers are.
+
+What the run showed:
+
+- **One wrong answer.** Q8 asks which versions first included `zoneinfo` and `tomllib`. The passage saying `tomllib` was added in 3.11 was not in the top 10, and the model said 3.14, from a deprecation note.
+- **An option from an example script.** For a virtual environment without pip, the reply gave the right `--without-pip`, but first offered `--no-pip`, which belongs to a sample script on the page and not to `venv`.
+- **Code examples lose their indentation** when a page is converted to text, which can break Python code.
+- **Page footers and "¶" marks are indexed**, because these pages have no `<main>` element. The footer includes a build time, so a new download can differ when the content has not changed.
+- **The 0.65 cut-off is set per model, not per subject.** It fitted here: the lowest best match for an answerable question was 0.70. Two of the three questions the pages do not cover fell below it (0.60 and 0.62); the model itself refused the third (0.68).
+
+The train, weather and trip-agent tools are for travel only and were not part of this test.
+
+Setup: code at `e146e24`, snapshot `25389f018e82`, golden set `492f8ce61b10`, `nomic-embed-text` and `qwen3.5:9b` through Ollama, 10 passages.
 
 ### Run 0: retrieval baseline (21 December 2026)
 

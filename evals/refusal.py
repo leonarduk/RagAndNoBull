@@ -17,6 +17,7 @@ from app.providers import Embedder, Generator, Reranker
 from app.snapshot import check_manifest
 from app.sources import community_ids, shareable_ids
 from app.store import Store
+from app.trace import Tracing
 from evals.common import check_index, describe_search, file_hash, proportion, select_rows
 
 ANSWER, REFUSE = "answer", "refuse"
@@ -65,8 +66,10 @@ def evaluate(
     include_unverified: bool = False,
     hybrid: bool = False,
     reranker: Reranker | None = None,
+    tracing: Tracing | None = None,
 ) -> tuple[dict, list[RefusalResult]]:
     """Ask every eligible golden question. Rows marked "unclear" and held-out rows are left out."""
+    tracing = tracing or Tracing()
     corpus_dir = Path(corpus_dir)
     manifest = check_manifest(corpus_dir, data_root)
     check_index(store, manifest)
@@ -75,8 +78,10 @@ def evaluate(
     results = []
     for row in rows:
         started = time.perf_counter()
-        answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid,
-                                 shareable, reranker)
+        with tracing.question(corpus=corpus_dir.name, entry="eval", golden_id=row["id"], k=k, min_score=min_score) as trace:
+            answer = answer_question(row["question"], store, embedder, generator, k, live_data, min_score, community, hybrid,
+                                     shareable, reranker, trace)
+            trace.finish(answer)
         seconds = time.perf_counter() - started
         usage = getattr(generator, "last_usage", None) or {}
         results.append(RefusalResult(row["id"], row["question"], row["verified"] == "yes",

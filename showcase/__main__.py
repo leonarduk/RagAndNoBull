@@ -6,13 +6,15 @@ import os
 import sys
 from pathlib import Path
 
+import yaml
+
 from app.golden import GoldenError
 from app.live_data import LiveDataError
 from app.providers import Config, ConfigError, ProviderError, check_role, load_config
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
 from app.sources import SourceError, corpus_raw_dir
-from app.store import StoreModelMismatch
+from app.store import StoreError
 from evals.common import EvalError
 from showcase import release as releases
 from showcase.release import Release, ReleaseError
@@ -21,8 +23,8 @@ from showcase.server import HOST, PageServer
 from showcase.service import Models, Service, paid_models
 from showcase.spending import Ledger
 
-ERRORS = (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, SourceError, StoreModelMismatch,
-          EvalError, ReleaseError)
+ERRORS = (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, SourceError, StoreError,
+          EvalError, ReleaseError, yaml.YAMLError)
 
 
 def _parser() -> argparse.ArgumentParser:

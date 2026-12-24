@@ -14,7 +14,7 @@ from app.live_data import LiveDataRules
 from app.providers import Embedder, Generator, Reranker, is_hosted
 from app.rag import RetrievedChunk, depth, rerank, retrieve
 from app.store import Store
-from app.trace import Trace, record_tokens
+from app.trace import ALLOWED, REFUSED, WARNED, Trace, record_tokens
 
 ANSWERED = "answered"
 LIVE_DATA = "live_data"  # refused before searching: no stored document can answer it
@@ -108,21 +108,30 @@ def answer_question(
     trace = trace or Trace()
     if live_data:
         with trace.step("live_data"):
-            live = live_data.matches(question)
-        if live:
+            live = live_data.check(question)
+        trace.guardrail("live_data", REFUSED if live.live else ALLOWED, live.reason, phrase=live.phrase, specific_time=live.specific_time)
+        if live.live:
             return Answer(LIVE_DATA, live_data.message, "")
     chunks = retrieve(question, store, embedder, depth(k, reranker), hybrid=hybrid, trace=trace)
     trace.found(chunks[:k])
+    if not chunks:  # nothing to answer from, so do not give the model the chance to
+        trace.guardrail("relevance", REFUSED, "nothing_found", cutoff=min_score)
+        return Answer(NOT_COVERED, "", "")
     if min_score is not None:
         with trace.step("relevance"):
-            too_far = not chunks or max(chunk.score for chunk in chunks[:k]) < min_score
+            best = max(chunk.score for chunk in chunks[:k])
+            too_far = best < min_score
+        trace.guardrail("relevance", REFUSED if too_far else ALLOWED, "below_cutoff" if too_far else "close_enough", score=best, cutoff=min_score)
         if too_far:
             return Answer(NOT_COVERED, "", "", chunks=chunks[:k])
     chunks = rerank(question, chunks, reranker, k, trace)
     trace.found(chunks)
     with trace.step("hosted_model"):
         kept_here = sorted({chunk.source_id for chunk in chunks} - set(shareable))
-        blocked = bool(kept_here) and is_hosted(generator)
+        hosted = is_hosted(generator)
+        blocked = bool(kept_here) and hosted
+    trace.guardrail("hosted_model", REFUSED if blocked else ALLOWED,
+                    "blocked" if blocked else "all_shareable" if hosted else "local_model", sources=kept_here if blocked else None)
     if blocked:
         return Answer(BLOCKED, "", "", chunks=chunks, problem=f"the search found text from {', '.join(kept_here)}, which may not be "
                       f"sent to a hosted model ({generator.model_name}): use a local model for this question")
@@ -132,22 +141,30 @@ def answer_question(
         reply = generator.reply(build_messages(question, chunks, community))
         record_tokens(step, reply.usage)
     with trace.step("citations"):
-        return check_reply(reply.text, chunks, generator.model_name, community)
+        return check_reply(reply.text, chunks, generator.model_name, community, trace)
 
 
-def check_reply(reply: str | None, chunks: Sequence[RetrievedChunk], model: str, community: Collection[str] = ()) -> Answer:
-    text, chunks = (reply or "").strip(), list(chunks)
+def check_reply(reply: str | None, chunks: Sequence[RetrievedChunk], model: str, community: Collection[str] = (),
+                trace: Trace | None = None) -> Answer:
+    text, chunks, trace = (reply or "").strip(), list(chunks), trace or Trace()
     if NOT_COVERED_MARKER in text:  # even with extra words around it: a hedged answer is not a supported one
+        trace.guardrail("not_covered", REFUSED, "exact" if text == NOT_COVERED_MARKER else "marker_with_extra_text")
         return Answer(NOT_COVERED, "", model, chunks=chunks)
+    trace.guardrail("not_covered", ALLOWED, "no_marker")
     numbers = sorted({int(n) for group in _CITATION.findall(text) for n in group.split(",")})
     unknown = [n for n in numbers if not 1 <= n <= len(chunks)]
     if not text:
-        problem = "the model returned an empty reply"
+        reason, problem = "empty_reply", "the model returned an empty reply"
     elif not numbers:
-        problem = "the model cited no source"
+        reason, problem = "no_citation", "the model cited no source"
     elif unknown:
-        problem = f"the model cited sources it was not given: {', '.join(map(str, unknown))}"
+        reason, problem = "unknown_citation", f"the model cited sources it was not given: {', '.join(map(str, unknown))}"
     else:
         citations = [Citation(n, chunks[n - 1], chunks[n - 1].source_id in community) for n in numbers]
-        return Answer(ANSWERED, text, model, citations, chunks)
+        answer = Answer(ANSWERED, text, model, citations, chunks)
+        trace.guardrail("citations", ALLOWED, "valid")
+        trace.guardrail("community_warning", WARNED if answer.mixes_community else ALLOWED,
+                        "both_kinds_cited" if answer.mixes_community else "one_kind_cited")
+        return answer
+    trace.guardrail("citations", REFUSED, reason)
     return Answer(REJECTED, text, model, chunks=chunks, problem=problem)

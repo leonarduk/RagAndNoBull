@@ -9,6 +9,7 @@ from app.agent import MAX_LOOKUPS, MAX_TURNS, look_up
 from app.agent_settings import load_agent_settings
 from app.providers import FakeToolModel, ProviderError
 from app.report import build_report, report_path
+from app.trace import AGENT_RUN, TOOL, TraceStore, Tracing
 
 SETTINGS = load_agent_settings(Path("travel"))
 FORM = {"origin": "Alba", "destination": "Brisa", "date": "2030-01-11"}
@@ -50,6 +51,59 @@ def look(model, values=FORM, results=RESULTS, tools=TOOLS):
 
 def ask(question):
     return ("ask_documents", {"question": question})
+
+
+def test_each_decision_on_the_models_choices_is_recorded_without_its_inputs(tmp_path):
+    train = ("train_times", FORM)
+    choices = [train, train, ("zzname", {}), ("ask_documents", {"zzkey": "x"}), ("ask_documents", None),
+               ("ask_documents", {"question": "z" * 301}), ("weather_forecast", {"place": "zzplace", "date": "2030-01-11"})]
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    async def call(name, inputs):
+        return RESULTS[name]
+
+    with Tracing(store).question() as trace:
+        asyncio.run(look_up(FORM, SETTINGS, FakeToolModel(choices), TOOLS, call, lambda *a, **b: None, trace))
+    rows = store.read(trace.id)["guardrails"]
+    assert [(row["decision"], row["reason"], row.get("tool")) for row in rows] == [
+        ("allowed", "within_rules", "train_times"), ("refused", "repeat", "train_times"), ("refused", "no_such_tool", None),
+        ("refused", "bad_inputs", "ask_documents"), ("refused", "bad_inputs", "ask_documents"), ("refused", "bad_inputs", "ask_documents"),
+        ("refused", "not_in_form", "weather_forecast")]
+    assert b"zz" not in store.path.read_bytes() and b"Alba" not in store.path.read_bytes()
+
+
+def test_a_found_a_failed_and_a_refused_lookup_are_all_steps(tmp_path):
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    async def call(name, inputs):
+        if name == "ask_documents":
+            raise ConnectionError("zzmessage")
+        return RESULTS[name] if name == "train_times" else {"status": "lookup_failed", "message": "zz"}
+
+    model = FakeToolModel([("train_times", FORM), ("weather_forecast", {"place": "zz", "date": "2030-01-11"}), ("zzname", {}),
+                           ("weather_forecast", {"place": "Brisa", "date": "2030-01-11"})])
+    with pytest.raises(ConnectionError), Tracing(store).question(about=AGENT_RUN) as trace:
+        asyncio.run(look_up({**FORM, "other": "a dog"}, SETTINGS, model, TOOLS, call, lambda *a, **b: None, trace))
+    steps = store.read(trace.id)["steps"]
+    assert [(step.get(TOOL), step["chosen_by"], step.get("outcome"), step.get("reason"), step["status"]) for step in steps] == [
+        ("train_times", "model", "found", None, "ok"), ("weather_forecast", "model", "refused", "not_in_form", "ok"),
+        (None, "model", "refused", "no_such_tool", "ok"), ("weather_forecast", "model", "lookup_failed", None, "ok"),
+        ("ask_documents", "checklist", None, None, "error")]
+    assert steps[0]["looked_up_at"] == SOURCE["looked_up_at"]
+    assert b"zz" not in store.path.read_bytes() and b"Brisa" not in store.path.read_bytes()
+
+
+def test_reaching_a_limit_is_recorded(tmp_path):
+    store = TraceStore(tmp_path / "traces.sqlite")
+
+    async def call(name, inputs):
+        return RESULTS[name]
+
+    turn = [ask(f"Question {number}?") for number in range(MAX_LOOKUPS + 1)]
+    with Tracing(store).question() as trace:
+        asyncio.run(look_up(FORM, SETTINGS, FakeToolModel(turn), TOOLS, call, lambda *a, **b: None, trace))
+    reasons = [(row["reason"], row.get("tool")) for row in store.read(trace.id)["guardrails"]]
+    assert reasons == [("within_rules", "ask_documents")] * MAX_LOOKUPS + [("limit", "ask_documents"), ("limit", None)]
 
 
 def test_the_checklist_adds_what_the_model_missed():

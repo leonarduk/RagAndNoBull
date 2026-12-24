@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import yaml
+
 from app.cli import configured_reranker, embedder_and_index, open_index
 from app.golden import GoldenError
 from app.live_data import LiveDataError
@@ -14,8 +16,9 @@ from app.providers import ConfigError, Generator, ProviderError, build_generator
 from app.rag import RetrievalError
 from app.snapshot import SnapshotError
 from app.sources import SourceError
-from app.store import StoreModelMismatch
-from evals import answers, refusal, retrieval
+from app.store import StoreError
+from app.trace import TraceStore, Tracing
+from evals import answers, refusal, retrieval, trace_check
 from evals.common import EvalError
 
 
@@ -40,8 +43,8 @@ def main(argv: list[str] | None = None, generator: Generator | None = None, judg
         parser.error(f"the {args.suite} eval takes one value for -k")
     try:
         return _run(args, generator, judge)
-    except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreModelMismatch,
-            SourceError, EvalError) as exc:
+    except (ConfigError, ProviderError, SnapshotError, GoldenError, RetrievalError, LiveDataError, StoreError,
+            SourceError, EvalError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -54,6 +57,9 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
     hybrid, reranker = bool(config and config.hybrid), configured_reranker(config)
     if reranker:
         providers["rerank_provider"] = config.role("rerank").profile.name
+    now = dt.datetime.now(dt.timezone.utc)
+    path = Path(args.output) / corpus.name / f"{args.suite}-{now:%Y%m%dT%H%M%S%fZ}.json"
+    traces = TraceStore(path.with_suffix(".traces.sqlite"))  # not with your own questions, which it would swamp in the counts
     store = open_index(store_path, embedder)
     try:
         if args.suite != "retrieval":
@@ -67,7 +73,7 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
             min_score = config.role("embed").min_score if config else None
             settings = ((args.k or [10])[0], min_score, args.data_root, args.include_unverified, hybrid, reranker)
             if args.suite == "refusal":
-                summary, results = refusal.evaluate(corpus, store, embedder, generator, *settings)
+                summary, results = refusal.evaluate(corpus, store, embedder, generator, *settings, Tracing(traces))
             else:
                 make_judge = lambda: judge
                 if judge is None:
@@ -83,7 +89,6 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
                                                   args.include_unverified, args.characters, hybrid, reranker)
     finally:
         store.close()
-    now = dt.datetime.now(dt.timezone.utc)
     summary = {"suite": args.suite, "run_at": now.isoformat(timespec="seconds"), **providers, **summary}
     summary["publishable"] = summary["publishable"] and real_models
     show, details = {"retrieval": (_print_retrieval, _retrieval_details), "refusal": (_print_refusal, _refusal_details),
@@ -93,7 +98,12 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
     if not summary["publishable"]:
         print("DEBUG RUN: unverified questions or a stand-in model. Do not publish these numbers.")
     show(summary, results)
-    path = Path(args.output) / corpus.name / f"{args.suite}-{now:%Y%m%dT%H%M%S%fZ}.json"
+    if args.suite == "refusal":
+        problems = trace_check.differences(traces, results)
+        summary["traces_agree"] = len(results) - len(problems)
+        print(f"\ntraces that say the same as this eval: {summary['traces_agree']} of {len(results)}  ({traces.path})")
+        for problem in problems:
+            print(f"  {problem}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({**summary, "results": [details(r) for r in results]}, indent=2) + "\n", encoding="utf-8")
     print(f"\ndetails: {path}")

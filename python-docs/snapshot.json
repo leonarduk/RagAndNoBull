@@ -1,0 +1,33 @@
+{
+  "snapshot": "25389f018e82",
+  "sources": [
+    {
+      "id": "py-graphlib",
+      "url": "https://docs.python.org/3.14/library/graphlib.html",
+      "retrieved_on": "2026-12-23",
+      "sha256": "efd42cc0b57fa8239e56dfb9189ed1dc14c3999ecc40301d60ed87f0e94d701c",
+      "bytes": 40920
+    },
+    {
+      "id": "py-tomllib",
+      "url": "https://docs.python.org/3.14/library/tomllib.html",
+      "retrieved_on": "2026-12-23",
+      "sha256": "bec2f97a32f2726aad968f53c836d75a4ae7b6cd884ab015baef3f0b33a20b76",
+      "bytes": 30948
+    },
+    {
+      "id": "py-venv",
+      "url": "https://docs.python.org/3.14/library/venv.html",
+      "retrieved_on": "2026-12-23",
+      "sha256": "6385bb380f89564db0d80043c8f61fcd1276ce8b7da058849e99b5df545c5a7f",
+      "bytes": 102904
+    },
+    {
+      "id": "py-zoneinfo",
+      "url": "https://docs.python.org/3.14/library/zoneinfo.html",
+      "retrieved_on": "2026-12-23",
+      "sha256": "5f6de970c57f2ccd542d3d5762e8f173026543aba3f8f28f1e851076bdaeb7e8",
+      "bytes": 64207
+    }
+  ]
+}
