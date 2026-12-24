@@ -34,7 +34,7 @@ INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_
 
 TRACE_FIELDS = frozenset({
     "corpus", "entry", "question_characters", "status", "k", "min_score", "search", "embedding_model", "reasoning_effort",
-    "prompt_sha256", "settings_sha256", "about", PROVIDER, MODEL, ERROR_TYPE,
+    "prompt_sha256", "settings_sha256", "about", "golden_id", PROVIDER, MODEL, ERROR_TYPE,
 })
 STEP_FIELDS = frozenset({INPUT_TOKENS, OUTPUT_TOKENS, ERROR_TYPE})
 GUARDRAIL_FIELDS = ("check", "decision", "reason", "phrase", "specific_time", "score", "cutoff", "sources", "tool")
@@ -72,7 +72,10 @@ class TraceError(Exception):
 
 
 class TraceStore(SpanExporter):
-    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days."""
+    """Saves each trace in one go when its question is finished, and deletes traces older than keep_days.
+
+    The file is only open while something is read or saved, so there is nothing to close. It is made when the first trace is saved.
+    """
 
     def __init__(self, path: str | Path, keep_days: int = 30, now: Callable[[], int] = time.time_ns, timeout: float = 2):
         """timeout is how many seconds to wait while another process is writing."""

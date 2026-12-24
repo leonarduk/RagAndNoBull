@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 7 (tracing and guardrail logging, except the check against the refusal eval) are now built; the rest is not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 8 (tracing and guardrail logging) are now built; the rest is not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -95,7 +95,13 @@ Each task is one reviewable change with its tests. No hours are given, because t
 
 ### Week 8: guardrail logging
 
-**Tasks 5 to 7 are built.** Three choices the plan left open:
+**Tasks 5 to 8 are built.** On 23 December 2026 the traces matched the refusal eval on all 38 development questions, with `qwen3.5:9b` on this computer. The outcome is worked out from the recorded decisions alone, not from the trace's status. Every outcome, reply and token count was the same as in the last run before decisions were recorded.
+
+That run also showed that the relevance cut-off stopped none of the 38, so these questions do not test it. All four refusals by the model had extra text around the marker.
+
+Four choices the plan left open:
+
+- **An eval's traces go in their own file** beside its results in `evals/output/`, so 38 test questions do not swamp the counts of real ones.
 
 - **An exception is recorded only when it changed the decision**, so `exception` means that the question would otherwise have been refused. "Can I get a refund?" is `no_match`.
 - **An agent run gets its own trace**, because its lookup rules belong to no single question. `TraceStore.recent` returns questions unless it is asked for runs.
