@@ -142,6 +142,16 @@ def test_a_damaged_copy_on_disk_is_downloaded_again(trains, web, clock, tmp_path
     assert web.calls == 2
 
 
+def test_a_timetable_that_cannot_be_saved_is_still_used(web, clock, tmp_path, capsys):
+    blocked = tmp_path / "cache"
+    blocked.write_text("a file where the folder should be", encoding="utf-8")  # fails as root and on Windows too
+    trains = TrainTimes(SOURCE, blocked, "", web, clock)
+    assert trains.lookup("Alba", "Brezo", "2030-01-07")["status"] == "found"
+    assert "warning: cannot keep the timetable" in capsys.readouterr().err
+    assert trains.lookup("Alba", "Brezo", "2030-01-07")["status"] == "found"
+    assert web.calls == 1
+
+
 @pytest.fixture(scope="module")
 def site():
     """A real web server on this computer, for the download code itself."""
