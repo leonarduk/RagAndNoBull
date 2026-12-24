@@ -241,6 +241,18 @@ def test_the_start_of_two_run_ids_is_not_enough(store, show):
     assert (code, out) == (1, "") and "2 ids begin with 'abc'" in err and "Agent run abc1" in show("abc1")[1]
 
 
+def test_a_trace_and_a_run_that_begin_alike_are_not_guessed_between(store, show):
+    with Tracing(store).question(entry="ask") as trace:
+        pass
+    start = trace.id[:8]
+    with Tracing(store).question(run_id=f"{start}-run", entry="agent"):  # a question whose run has no trace of its own any more
+        pass
+    code, out, err = show(start)
+    assert (code, out) == (1, "") and f"2 ids begin with '{start}'" in err
+    code, out, _ = show(f"{start}-run")
+    assert code == 0 and f"Agent run {start}-run" in out and show(trace.id)[0] == 0
+
+
 def test_a_tool_call_from_an_assistant_can_be_shown(store, show):
     assert "No agent runs or tool calls" in show("--lookups")[1]
     with Tracing(store).question(about=TOOL_CALL, entry="mcp") as trace, trace.lookup("weather_forecast", "assistant") as step:
