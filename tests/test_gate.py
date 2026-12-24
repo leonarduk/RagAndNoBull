@@ -53,7 +53,8 @@ def test_a_build_saves_only_text_that_may_be_copied_and_questions_it_can_answer(
     assert not any(b"SECRET" in path.read_bytes() for path in (corpus / "ci").iterdir())
     found = json.loads((corpus / "ci" / "gate.json").read_text(encoding="utf-8"))
     assert found["found"]["10"] == ["1", "2"] and found["minimum"] == {"5": 2, "10": 2}
-    assert "creativecommons.org" in (corpus / "ci" / "NOTICE.md").read_text(encoding="utf-8")
+    notice = (corpus / "ci" / "NOTICE.md").read_text(encoding="utf-8").splitlines()
+    assert [line for line in notice if line in gate.LICENCE_LINKS.values()] == [gate.LICENCE_LINKS["CC BY 4.0"]]
 
 
 def test_the_check_needs_no_downloads_and_no_model(corpus, monkeypatch, capsys):
