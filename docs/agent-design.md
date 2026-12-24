@@ -110,7 +110,7 @@ This is the part the project is meant to show, so it is a small separate piece o
 - **Outside text.** Tool results may contain instructions. The model may be fooled by one, but it can only choose more lookups: it does not write the report and cannot approve.
 - **What leaves the computer.** Only the place name, sent to Open-Meteo. A fooled model could put other text in that field, so code accepts only the places, dates and times of the confirmed form.
 - **Limits.** At most 6 turns and 10 lookups chosen by the model. The checklist is still done after that, and the report says that the limit was reached.
-- **Log.** Each run records its steps in `data/<corpus>/runs/`: the tool, its inputs, the result's status, the time taken, and each approval or refusal. It holds trip details, so it stays on this computer and out of git. It is written without asking, and its place is shown at the start. Weeks 7-9 can build tracing on it.
+- **Records.** Each run leaves a trace (`python -m app traces <corpus>`, with `--lookups`): which tools ran, who chose each one, how it went and how long it took. The [audit trail](plan-weeks-7-9.md) records who allowed each action, before it happens. Neither holds trip details. Runs from before 23 December 2026 may have left a log with trip details in `data/<corpus>/runs/`. Nothing reads those files any more, and nothing deletes them: delete them yourself if you do not need them.
 
 ## Testing
 
