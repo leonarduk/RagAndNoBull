@@ -36,7 +36,7 @@ def run(request: str, corpus: Path, data_dir: Path, model: ToolModel, server: MC
     log = run_log(log_path, now)
     log("confirmed", run_id=run_id, form=values, model=model.model_name)
     show(f"Looking up. The steps are logged on this computer in {log_path}")
-    with (tracing or Tracing()).question(about=AGENT_RUN, corpus=Path(corpus).name, entry="agent", **{MODEL: model.model_name}) as trace:
+    with (tracing or Tracing()).question(about=AGENT_RUN, run_id=run_id, corpus=Path(corpus).name, entry="agent", **{MODEL: model.model_name}) as trace:
         findings = asyncio.run(_look_up(values, settings, model, server, log, trace))
         trace.set(status="finished")
     action = SaveFile(report_path(data_dir / "reports", values, settings), build_report(values, settings, findings, started.date()))

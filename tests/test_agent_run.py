@@ -106,10 +106,13 @@ def test_a_planted_instruction_changes_nothing(tmp_path):
 
 def test_a_run_leaves_a_trace_that_is_kept_apart_from_the_questions(tmp_path):
     store = TraceStore(tmp_path / "traces.sqlite")
-    agent(tmp_path, "y", "n", turns=[[("save_report", {"title": "pwned"})]], tracing=Tracing(store))
+    agent(tmp_path, "y", "n", turns=[[("save_report", {"title": "pwned"})]], tracing=Tracing(store), run_id="run7")
     [trace], total = store.recent(5, AGENT_RUN)
     assert total == 1 and store.recent(5) == ([], 0)
     assert (trace["status"], trace["entry"], [row["reason"] for row in trace["guardrails"]]) == ("finished", "agent", ["no_such_tool"])
+    assert [step["outcome"] for step in trace["steps"]] == ["refused", "found", "not_found", "answered"]
+    trail = AuditTrail(tmp_path / "data" / "audit")
+    assert store.find_runs("run7") == ["run7"] == [trail.read(trail.files()[0])[0]["run_id"]]  # one id links both records
     saved = store.path.read_bytes()
     assert not [word for word in (b"Alba", b"Brisa", b"suitcase", b"pwned", b"save_report", b"2030-01-07") if word in saved]
 

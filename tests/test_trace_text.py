@@ -5,7 +5,7 @@ import pytest
 
 from app import cli
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
-from app.trace import ALLOWED, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, WARNED, TraceStore, Tracing
+from app.trace import AGENT_RUN, ALLOWED, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, TOOL_CALL, WARNED, TraceStore, Tracing, record_lookup
 
 DAY = 86_400 * 10**9
 SEARCHED = ("live_data", "embed", "search", "relevance")
@@ -144,7 +144,7 @@ def test_the_first_characters_of_an_id_are_enough_unless_two_share_them(store, s
         db.execute("INSERT INTO traces SELECT ? || substr(trace_id, 9), started_at, ms, fields FROM traces", (trace_id[:7] + "x",))
     db.close()
     code, out, err = show(trace_id[:7])
-    assert (code, out) == (1, "") and "2 traces begin with" in err
+    assert (code, out) == (1, "") and "2 ids begin with" in err
 
 
 @pytest.mark.parametrize("unknown", ["zzz", "%"])
@@ -210,6 +210,56 @@ def test_the_report_without_traces_or_with_only_old_ones(store, show, tmp_path):
         db.execute("DROP TABLE guardrails")
     db.close()
     assert "in 0 of 1 traces" in show("--guardrails")[1]
+
+
+def test_one_agent_run_can_be_shown_as_a_whole(store, show):
+    run = "ab" * 16
+    with Tracing(store).question(about=AGENT_RUN, run_id=run, entry="agent") as trace:
+        first = save(store, LIVE_DATA, SEARCHED[:1], scores=(), entry="agent", run_id=run)  # asked during the run
+        save(store, ANSWERED)  # someone else's question
+        with trace.lookup("train_times", "model") as step:
+            record_lookup(step, {"status": "found", "source": {"looked_up_at": "2030-01-06T09:00:00Z"}})
+        with trace.lookup(None, "model") as step:
+            step.set_attributes({"outcome": "refused", "reason": "no_such_tool"})
+        trace.set(status="finished")
+    for words in ((run,), (run[:6],)):
+        code, out, _ = show(*words)
+        assert code == 0 and f"Agent run {run}" in out and "finished" in out
+        assert "train_times   chosen by the model" in out and "found" in out and "looked up 2030-01-06" in out
+        assert "unknown tool" in out and "refused (no_such_tool)" in out and first[:8] in out and out.count("refused: needs live data") == 1
+        assert "answered" not in out
+    assert "train_times found, unknown tool refused (no_such_tool)" in show("--lookups")[1]
+    assert "Not listed: agent runs and tool calls (1)" in show()[1] and "The 2 most recent of 2" in show()[1]
+    assert f"Agent run {run}" in show(trace.id)[1]
+
+
+def test_the_start_of_two_run_ids_is_not_enough(store, show):
+    for run in ("abc1", "abc2"):
+        with Tracing(store).question(about=AGENT_RUN, run_id=run, entry="agent"):
+            pass
+    code, out, err = show("abc")
+    assert (code, out) == (1, "") and "2 ids begin with 'abc'" in err and "Agent run abc1" in show("abc1")[1]
+
+
+def test_a_trace_and_a_run_that_begin_alike_are_not_guessed_between(store, show):
+    with Tracing(store).question(entry="ask") as trace:
+        pass
+    start = trace.id[:8]
+    with Tracing(store).question(run_id=f"{start}-run", entry="agent"):  # a question whose run has no trace of its own any more
+        pass
+    code, out, err = show(start)
+    assert (code, out) == (1, "") and f"2 ids begin with '{start}'" in err
+    code, out, _ = show(f"{start}-run")
+    assert code == 0 and f"Agent run {start}-run" in out and show(trace.id)[0] == 0
+
+
+def test_a_tool_call_from_an_assistant_can_be_shown(store, show):
+    assert "No agent runs or tool calls" in show("--lookups")[1]
+    with Tracing(store).question(about=TOOL_CALL, entry="mcp") as trace, trace.lookup("weather_forecast", "assistant") as step:
+        record_lookup(step, {"status": "lookup_failed"})
+    code, out, _ = show(trace.id)
+    assert code == 0 and "chosen by the assistant" in out and "lookup_failed" in out
+    assert "tool call" in show("--lookups")[1] and "No traces for demo yet" in show()[1]
 
 
 def test_a_file_from_before_guardrails_can_still_be_read(store, show):

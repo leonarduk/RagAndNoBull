@@ -82,12 +82,12 @@ def model(reply):
 
 
 def saved(corpus):
-    """The traces in the order they were made."""
+    """The traces of questions, in the order they were made."""
     store = TraceStore(cli.Path("data") / corpus.name / "traces.sqlite")
     with store._open() as db:
         ids = [row[0] for row in db.execute("SELECT trace_id FROM traces ORDER BY rowid")]
     db.close()
-    return [store.read(trace_id) for trace_id in ids]
+    return [trace for trace in map(store.read, ids) if "about" not in trace]
 
 
 @pytest.mark.parametrize("command", EVERY)
@@ -119,6 +119,13 @@ def test_only_post_ask_returns_the_trace_id(corpus, ask):
     body = ask("serve", generator=FakeGenerator(["Three months [1]."]))["body"]
     assert body["trace_id"] == saved(corpus)[0]["trace_id"]
     assert "trace_id" not in ask("mcp", generator=FakeGenerator(["Three months [1]."]))["body"]
+
+
+def test_the_agents_questions_carry_the_id_of_their_run(corpus, ask):
+    ask("agent", generator=FakeGenerator(["Three months [1]."]))
+    ask("ask", generator=FakeGenerator(["Three months [1]."]))
+    agent, plain = saved(corpus)
+    assert len(agent["run_id"]) == 32 and "run_id" not in plain
 
 
 def test_tracing_can_be_turned_off(corpus, ask):

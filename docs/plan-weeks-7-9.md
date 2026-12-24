@@ -1,6 +1,6 @@
 # Plan for Weeks 7-9: tracing, guardrail logging and audit trails
 
-Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. Tasks 1 to 11 (tracing, guardrail logging and the audit trail) are now built; tool-call traces are not. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
+Status: proposal, written 22 December 2026 and updated the same day against `main` at `18bf712`, after the MCP server, the answer eval and the approval-gated agent were merged. All 12 tasks are now built. Values marked "proposed" need the owner's go-ahead. Section 8 lists what is decided and what is open.
 
 **In short:** everything these three parts depend on is now built, so all of them can start, the audit trail included. The agent already keeps a run log, but it is not an audit trail: it records an approval only after the action, can be edited, and holds trip details with no end date. Tracing uses OpenTelemetry and saves to SQLite on this computer (decided); write the audit trail by hand with the standard library. Store no question, answer or source text by default.
 
@@ -128,6 +128,8 @@ Four choices the plan left open:
     *Done when:* the demo answers "what did the agent do, and who allowed it?" from the record alone.
 
 ### Tool calls (any time after task 3)
+
+**Task 12 is built.** An agent run has one trace with a step per lookup, and shares its run id with its document questions and its audit records. `python -m app traces <corpus> <run id>` shows it as a whole. When an outside assistant calls a tool, each call leaves a trace of its own. Its `ask_documents` calls therefore leave two: the call, and the question. `--lookups` lists runs and calls, which are kept out of the list of questions.
 
 12. **Trace tool calls.** One step per call to `train_times`, `weather_forecast` or `ask_documents`: tool name, who chose it (model, checklist or outside assistant), duration, status and time of lookup. Leave out the argument values and the reply. One agent run asks several questions, so give the run an id and store it on each of its traces.
     *Done when:* a found, a failed and a refused lookup all appear, one agent run can be listed as a whole, and the leak test covers the arguments.

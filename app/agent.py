@@ -13,7 +13,7 @@ from typing import Awaitable, Callable, Sequence
 
 from app.agent_settings import AgentSettings, Check, Values, as_text, fields_in, fill
 from app.providers import ProviderError, ToolModel
-from app.trace import ALLOWED, REFUSED, Trace
+from app.trace import ALLOWED, REFUSED, Trace, record_lookup
 
 # Tools that may run without asking. Any other tool is refused, whatever its description says about itself.
 LOOKUPS = frozenset({"train_times", "weather_forecast", "ask_documents"})
@@ -52,7 +52,7 @@ class Findings:
 
 async def look_up(values: Values, settings: AgentSettings, model: ToolModel, tools: Sequence[dict], call: CallTool,
                   log: Log, trace: Trace | None = None) -> Findings:
-    """tools are the offered tools in the chat API's format. The trace gets each decision on the model's choices, without its inputs."""
+    """tools are the offered tools in the chat API's format. The trace gets each lookup and each decision on the model's choices, without the inputs."""
     trace = trace or Trace()
     schemas = {tool["function"]["name"]: tool["function"]["parameters"] for tool in tools if tool["function"]["name"] in LOOKUPS}
     offered = [tool for tool in tools if tool["function"]["name"] in schemas]
@@ -61,7 +61,9 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
 
     async def run(tool: str, inputs: dict, chosen_by: str) -> dict:
         started = time.perf_counter()
-        result = await call(tool, inputs)
+        with trace.lookup(tool, chosen_by) as step:
+            result = await call(tool, inputs)
+            record_lookup(step, result)
         log("lookup", tool=tool, inputs=inputs, chosen_by=chosen_by, status=result.get("status"),
             seconds=round(time.perf_counter() - started, 2))
         findings.lookups.append(Lookup(tool, inputs, result, chosen_by))
@@ -77,9 +79,11 @@ async def look_up(values: Values, settings: AgentSettings, model: ToolModel, too
             for number, choice in enumerate(calls):
                 inputs = {key: value for key, value in (choice.arguments or {}).items() if value not in (None, "")}
                 reason, problem = _problem(choice.name, choice.arguments, inputs, schemas, shareable, findings)
-                trace.guardrail(LOOKUP_RULES, REFUSED if problem else ALLOWED, reason,
-                                tool=choice.name if choice.name in LOOKUPS else None)  # any other name is the model's own text
+                known = choice.name if choice.name in LOOKUPS else None  # any other name is the model's own text
+                trace.guardrail(LOOKUP_RULES, REFUSED if problem else ALLOWED, reason, tool=known)
                 if problem:
+                    with trace.lookup(known, "model") as step:
+                        step.set_attributes({"outcome": "refused", "reason": reason})
                     log("refused", tool=choice.name, inputs=choice.arguments, reason=problem)
                     reply = {"status": "refused", "message": problem}
                 else:

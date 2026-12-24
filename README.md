@@ -127,6 +127,8 @@ python -m app traces travel 26de53c8
 
 The list shows the time, the command used and the question's length, because the question itself is not saved.
 
+The agent's runs and an assistant's tool calls are listed with `--lookups`: which tool, who chose it, how long it took and how it went, but not what was looked up.
+
 To count what each safety check decided, over all the traces kept:
 
 ```
