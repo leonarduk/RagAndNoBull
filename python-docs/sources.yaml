@@ -1,0 +1,45 @@
+# Corpus sources: four pages of the Python 3.14 documentation, used to test that a new subject needs only a new folder.
+# The fields are explained at the top of travel/sources.yaml.
+#
+# The pages are rebuilt often and print the time of the build, so a new download can differ when the content does not.
+
+sources:
+  - id: py-venv
+    title: Python 3.14 documentation, venv, creation of virtual environments
+    url: https://docs.python.org/3.14/library/venv.html
+    publisher: Python Software Foundation
+    licence: Python Software Foundation License Version 2
+    licence_evidence: Page footer states it, and that code examples are also under the Zero Clause BSD License; https://docs.python.org/3/license.html says it covers the documentation
+    licence_verified: true
+    checked_on: 2026-12-23
+    commit_text: false
+
+  - id: py-zoneinfo
+    title: Python 3.14 documentation, zoneinfo, IANA time zone support
+    url: https://docs.python.org/3.14/library/zoneinfo.html
+    publisher: Python Software Foundation
+    licence: Python Software Foundation License Version 2
+    licence_evidence: Page footer states it, and that code examples are also under the Zero Clause BSD License; https://docs.python.org/3/license.html says it covers the documentation
+    licence_verified: true
+    checked_on: 2026-12-23
+    commit_text: false
+
+  - id: py-tomllib
+    title: Python 3.14 documentation, tomllib, parse TOML files
+    url: https://docs.python.org/3.14/library/tomllib.html
+    publisher: Python Software Foundation
+    licence: Python Software Foundation License Version 2
+    licence_evidence: Page footer states it, and that code examples are also under the Zero Clause BSD License; https://docs.python.org/3/license.html says it covers the documentation
+    licence_verified: true
+    checked_on: 2026-12-23
+    commit_text: false
+
+  - id: py-graphlib
+    title: Python 3.14 documentation, graphlib, sorting graph-like structures
+    url: https://docs.python.org/3.14/library/graphlib.html
+    publisher: Python Software Foundation
+    licence: Python Software Foundation License Version 2
+    licence_evidence: Page footer states it, and that code examples are also under the Zero Clause BSD License; https://docs.python.org/3/license.html says it covers the documentation
+    licence_verified: true
+    checked_on: 2026-12-23
+    commit_text: false
