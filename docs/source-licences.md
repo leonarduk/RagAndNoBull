@@ -92,7 +92,7 @@ Q9 also names a Renfe page, but it should be refused either way, so it still wor
 
 ## Already in the public repo
 
-- **Quoted passages:** `travel/golden.csv` quotes 57 passages from openly licensed pages (38 from GOV.UK, 15 from the EU and 4 from Wikivoyage). The quotes are allowed, but the credit and licence notices they need are not in the repo, and the README's licence section does not say that PolyForm does not cover them.
+- **Quoted passages:** `travel/golden.csv` quotes 57 passages from openly licensed pages (38 from GOV.UK, 15 from the EU and 4 from Wikivoyage). The quotes are allowed. Since 24 December 2026 their credit and licence notices are in [travel/NOTICE.md](../travel/NOTICE.md), and the README's licence section says that PolyForm does not cover them. Before that date the repo had neither.
 - **Renfe:** the golden set stores its passages as positions and hashes, as intended. Facts from the pages, such as sizes and fees, are restated in the project's own words. `PLAN.md` and one golden-set note used to repeat a few words of the luggage page; they were reworded on 22 December 2026, but the old versions remain in the git history.
 
 ## What was not checked
