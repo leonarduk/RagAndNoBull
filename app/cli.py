@@ -381,15 +381,15 @@ def _traces(corpus: Path, args) -> int:
             print(run_text(store.run(runs[0])))
             return 0
         trace = store.read(found[0]) if found else None
-        if trace is None and not store.recent(1, QUESTION, AGENT_RUN, TOOL_CALL)[1]:
+        if trace is None and not store.recent(1, (QUESTION, AGENT_RUN, TOOL_CALL))[1]:
             raise TraceError(f"there are no traces for {corpus.name} yet, in {store.path}")
         if trace is None:
             raise TraceError(f"no trace begins with '{args.id}'. It may have been deleted: traces are only kept for a set number of days")
         print(trace_text(trace))
         return 0
-    others = store.recent(1, AGENT_RUN, TOOL_CALL)[1]
+    others = store.recent(1, (AGENT_RUN, TOOL_CALL))[1]
     if args.lookups:
-        traces, total = store.recent(args.n, AGENT_RUN, TOOL_CALL)
+        traces, total = store.recent(args.n, (AGENT_RUN, TOOL_CALL))
         print(lookups_text(traces, total) if traces else f"No agent runs or tool calls for {corpus.name} yet, in {store.path}.")
         return 0
     traces, total = store.recent(args.n)
