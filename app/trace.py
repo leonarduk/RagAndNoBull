@@ -221,7 +221,8 @@ def _has_guardrails(db: sqlite3.Connection) -> bool:
 
 
 def _ms(span: ReadableSpan) -> float:
-    return round((span.end_time - span.start_time) / 1e6, 3)  # type: ignore[operator]  # only finished spans are saved, so both are set
+    assert span.start_time is not None and span.end_time is not None  # only finished spans are saved
+    return round((span.end_time - span.start_time) / 1e6, 3)
 
 
 def _allowed(attributes: Mapping | None, names) -> str:

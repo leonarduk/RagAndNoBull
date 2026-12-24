@@ -147,8 +147,8 @@ def _missing(check: Check, values: Values, done: Sequence[Lookup]) -> list[dict]
         return []
     wanted = []
     for entry in values.get(check.each, ()) if check.each else [None]:
-        filled = {key: fill(template, {**values, check.each: entry or ""} if check.each else values)
-                  for key, template in check.inputs.items()}
+        scope = values if entry is None else {**values, check.each: entry}
+        filled = {key: fill(template, scope) for key, template in check.inputs.items()}
         inputs = {key: value for key, value in filled.items() if value}
         if not any(lookup.tool == check.tool and _covers(lookup, inputs, check, entry) for lookup in done):
             wanted.append(inputs)
