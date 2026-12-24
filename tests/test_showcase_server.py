@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from showcase_sample import SECRET, build_release, make_service
 
 from app.providers import Config, ConfigError, ProviderError
 from showcase import server as module
@@ -17,7 +18,6 @@ from showcase.evidence import track_record
 from showcase.server import CLOSED, PageServer, Visitors
 from showcase.service import Service
 from showcase.spending import CapReached, Ledger
-from showcase_sample import SECRET, build_release, make_service
 
 JSON = {"Content-Type": "application/json"}
 
@@ -241,7 +241,7 @@ def test_when_too_many_wait_the_next_is_turned_away(start):
 
 
 def test_at_the_spending_cap_it_closes_without_asking_the_model(start, tmp_path):
-    ledger = Ledger(tmp_path / "money.sqlite", Decimal("0.001"), lambda: dt.datetime(2027, 1, 5, tzinfo=dt.timezone.utc))
+    ledger = Ledger(tmp_path / "money.sqlite", Decimal("0.001"), lambda: dt.datetime(2027, 1, 5, tzinfo=dt.UTC))
     server = start(ledger=ledger)
     assert call(server, "Suitcases?")[0] == 200
     with pytest.raises(CapReached):

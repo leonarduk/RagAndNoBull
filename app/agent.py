@@ -8,8 +8,8 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable, Sequence
 
 from app.agent_settings import AgentSettings, Check, Values, as_text, fields_in, fill
 from app.providers import ProviderError, ToolModel

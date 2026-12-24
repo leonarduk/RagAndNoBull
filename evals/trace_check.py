@@ -5,7 +5,7 @@ recorded the wrong decision shows up. This tests the records. It says nothing ab
 """
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 from app.trace import REFUSED, TraceStore
 from evals.refusal import RefusalResult

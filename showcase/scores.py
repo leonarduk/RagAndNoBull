@@ -14,7 +14,7 @@ from showcase.service import K, Models
 
 
 def measure(release: Release, models: Models, search_only: bool = False, now: dt.datetime | None = None) -> dict:
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     store = SQLiteStore(release.index, models.embedder.index_name)
     shared = {"data_root": release.data_root, "hybrid": models.hybrid, "reranker": models.reranker}
     try:

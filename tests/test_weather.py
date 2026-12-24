@@ -8,7 +8,7 @@ import pytest
 from app.live import Download, LiveConfigError, LookupFailed
 from app.weather import Weather, WeatherSource, load_weather_source
 
-NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.UTC)
 SOURCE = WeatherSource(name="Sample weather", page="https://example.test/", forecast="https://example.test/forecast",
                        places="https://example.test/places", licence="CC BY 4.0", credit="Source: Sample", countries=("ES", "PT"),
                        not_included=("official warnings",))

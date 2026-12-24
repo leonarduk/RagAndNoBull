@@ -1,9 +1,9 @@
 import datetime as dt
 
 import pytest
+from gtfs_sample import TABLES, make_zip
 
 from app.gtfs import MAX_NAME, GtfsError, Timetable
-from gtfs_sample import TABLES, make_zip
 
 NORMAL = dt.date(2030, 1, 7)
 ALBA, BREZO = ["A1", "A2"], ["B1"]

@@ -10,9 +10,9 @@ import os
 import sys
 import threading
 import traceback
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from textwrap import shorten
-from typing import Callable
 
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, Answer
 from app.providers import ConfigError, ProviderError
@@ -58,7 +58,7 @@ class RequestError(Exception):
 
 
 class AskHandler(BaseHTTPRequestHandler):
-    server: "AskServer"
+    server: AskServer
     timeout = 10  # seconds to wait for a slow client; does not limit how long the model takes
 
     def do_GET(self) -> None:

@@ -16,8 +16,8 @@ import datetime as dt
 import hashlib
 import json
 import sys
+from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import Collection, Sequence
 
 import numpy as np
 
@@ -72,7 +72,7 @@ class SavedEmbedder:
 
 
 def _key(kind: str, text: str) -> str:
-    return hashlib.sha256(f"{kind}\0{text}".encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha256(f"{kind}\0{text}".encode()).hexdigest()[:32]
 
 
 def committed_sources(corpus_dir: Path) -> list[SourceEntry]:
@@ -155,7 +155,7 @@ def build(corpus_dir: Path, config: Config, model: Embedder, data_root: str | Pa
     found = complete(results)
     old = gate.get("minimum") or {}
     gate = {"embedding_model": model.index_name, "snapshot": manifest["snapshot"],
-            "built_on": dt.datetime.now(dt.timezone.utc).date().isoformat(),
+            "built_on": dt.datetime.now(dt.UTC).date().isoformat(),
             "questions": [r.id for r in results],
             "minimum": {k: max(len(ids), old.get(k, 0)) for k, ids in found.items()}, "found": found}
     _write(folder / GATE, json.dumps(gate, indent=2) + "\n")

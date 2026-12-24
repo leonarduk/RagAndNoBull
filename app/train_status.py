@@ -11,13 +11,25 @@ import json
 import sys
 import threading
 from collections import defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable
 
 from app.gtfs import Ride, Timetable
-from app.live import (FOUND, INVALID, LOOKUP_FAILED, NOT_FOUND, Downloader, LiveConfigError, LookupFailed, check_https, download,
-                      load_section, phrases, stamp)
+from app.live import (
+    FOUND,
+    INVALID,
+    LOOKUP_FAILED,
+    NOT_FOUND,
+    Downloader,
+    LiveConfigError,
+    LookupFailed,
+    check_https,
+    download,
+    load_section,
+    phrases,
+    stamp,
+)
 from app.train_times import MAX_TRAINS, TrainTimes, check_request, describe_train, no_direct_train
 
 CANCELLED = "cancelled"
@@ -80,7 +92,7 @@ class TrainStatus:
         self._trains = trains
         self._failure_message = failure_message
         self._download = downloader or download
-        self._now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+        self._now = now or (lambda: dt.datetime.now(dt.UTC))
         self._lock = threading.Lock()
         self._latest: tuple[_Feed, dt.datetime] | None = None  # with when it was fetched
 
@@ -90,7 +102,7 @@ class TrainStatus:
             day, earliest = check_request(origin, destination, date, after)
         except ValueError as exc:
             return self._result(INVALID, message=str(exc))
-        now = self._now().astimezone(dt.timezone.utc)
+        now = self._now().astimezone(dt.UTC)
         start, end = self.source.quiet_hours
         if now.hour >= start or now.hour < end:
             return self._result(NOT_FOUND, reason="around_midnight", message=(
@@ -182,7 +194,7 @@ def _read(body: bytes) -> _Feed:
     reports: dict[str, _Reports] = defaultdict(_Reports)
     try:
         data = json.loads(body)
-        made_at = dt.datetime.fromtimestamp(int(data["header"]["timestamp"]), dt.timezone.utc)
+        made_at = dt.datetime.fromtimestamp(int(data["header"]["timestamp"]), dt.UTC)
         for entity in data["entity"]:
             if (update := entity.get("tripUpdate")) is None:
                 continue

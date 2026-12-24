@@ -8,9 +8,12 @@ import pytest
 
 try:
     from mcp import Client
+
     from app.mcp_server import build_server
 except ImportError:
     pytest.skip("needs the mcp extra (version 2)", allow_module_level=True)
+
+from gtfs_sample import make_zip
 
 from app.answer import ANSWERED, LIVE_DATA, Answer, Citation
 from app.cli import main
@@ -20,7 +23,6 @@ from app.rag import RetrievedChunk
 from app.trace import TOOL, TOOL_CALL, TraceStore, Tracing
 from app.train_times import TimetableSource, TrainTimes
 from app.weather import Weather, WeatherSource
-from gtfs_sample import make_zip
 
 SOURCE = TimetableSource(name="Sample trains", page="https://example.test/data", download="https://example.test/t.zip",
                          licence="CC BY 4.0", credit="Source: Sample", not_included=("fares", "seats"))
@@ -38,7 +40,7 @@ def session(tmp_path, *calls, body=None, documents=no_documents, weather=None, t
             raise body
         return Download(body or make_zip(), None)
 
-    trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.timezone.utc))
+    trains = TrainTimes(SOURCE, tmp_path, "Check the operator.", downloader, lambda: dt.datetime(2030, 1, 6, tzinfo=dt.UTC))
 
     async def run():
         async with Client(build_server(trains, documents, weather, tracing=tracing)) as client:
@@ -63,7 +65,7 @@ def test_weather_is_offered_only_when_the_corpus_has_it(tmp_path):
 
     source = WeatherSource(name="Sample weather", page="p", forecast="https://a.test", places="https://b.test", licence="l",
                            credit="c", countries=("ES",), not_included=("official warnings",))
-    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    today = dt.datetime.now(dt.UTC).date().isoformat()
     tools, [result] = session(tmp_path, ("weather_forecast", {"place": "Alba", "date": today}),
                               weather=Weather(source, "Check official sources.", broken))
     assert set(tools) == {"train_times", "ask_documents", "weather_forecast"}
@@ -228,7 +230,7 @@ def test_train_status_is_offered_only_when_the_corpus_has_it(tmp_path):
 
     source = StatusSource(name="Sample delays", page="p", download="https://example.test/live", licence="l", credit="c",
                           quiet_hours=(22, 2), not_included=("reasons",))
-    now = dt.datetime(2030, 1, 7, 9, tzinfo=dt.timezone.utc)
+    now = dt.datetime(2030, 1, 7, 9, tzinfo=dt.UTC)
 
     def downloader(url):
         report = {"trip": {"tripId": "T1", "scheduleRelationship": "CANCELED"}}

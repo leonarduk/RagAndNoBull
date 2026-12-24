@@ -21,7 +21,8 @@ from app.snapshot import SnapshotError
 from app.sources import SourceError, corpus_raw_dir
 from app.store import StoreError
 from evals.common import EvalError
-from showcase import release as releases, upkeep
+from showcase import release as releases
+from showcase import upkeep
 from showcase.release import Release, ReleaseError
 from showcase.scores import measure
 from showcase.server import HOST, PageServer

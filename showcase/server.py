@@ -14,8 +14,8 @@ import sys
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from app.api import HOST, AskHandler, AskServer, RequestError
 from showcase.service import Service
@@ -73,7 +73,7 @@ class Visitors:
 
 
 class PageHandler(AskHandler):
-    server: "PageServer"
+    server: PageServer
     _has_place = _closed = False
 
     def do_GET(self) -> None:

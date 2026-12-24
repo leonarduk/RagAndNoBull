@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from showcase_sample import SECRET, build_release, download, make_models, write_corpus
 
 from app.golden import load_golden
 from app.providers import Config, HashEmbedder
@@ -12,7 +13,6 @@ from showcase.__main__ import main
 from showcase.release import ReleaseError
 from showcase.scores import measure
 from showcase.settings import load_page
-from showcase_sample import SECRET, build_release, download, make_models, write_corpus
 
 
 @pytest.fixture

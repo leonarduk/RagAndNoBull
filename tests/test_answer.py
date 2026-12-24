@@ -4,8 +4,8 @@ import pytest
 
 from app.answer import ANSWERED, LIVE_DATA, NOT_COVERED, REJECTED, answer_question, build_messages, check_reply
 from app.cli import main
-from app.live_data import LiveDataRules
 from app.ingest import ingest_corpus
+from app.live_data import LiveDataRules
 from app.providers import FakeGenerator, HashEmbedder
 from app.rag import RetrievedChunk
 from app.store import SQLiteStore

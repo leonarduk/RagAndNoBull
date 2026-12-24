@@ -8,27 +8,42 @@ import hashlib
 import os
 import sys
 import uuid
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from textwrap import shorten
-from typing import Callable
 
 import yaml
 
 from app.agent_settings import AgentConfigError
-from app.answer import COMMUNITY_LABEL, ANSWERED, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
+from app.answer import ANSWERED, COMMUNITY_LABEL, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
 from app.api import AskServer
 from app.approval import Ask, ask_at_keyboard
 from app.audit import AuditError, AuditTrail, by_action
-from app.audit_text import action_text, list_text as audit_list_text
+from app.audit_text import action_text
+from app.audit_text import list_text as audit_list_text
 from app.fetch import FetchError, Opener, fetch_source
 from app.golden import GoldenError, review_sheet
 from app.ingest import ingest_corpus
 from app.live import LiveConfigError
 from app.live_data import LiveDataError, load_live_data
-from app.providers import Config, ConfigError, Embedder, Generator, HashEmbedder, ProviderError, Reranker, build_embedder, build_generator, build_reranker, check_role, load_config, require_local
-from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifest
+from app.providers import (
+    Config,
+    ConfigError,
+    Embedder,
+    Generator,
+    HashEmbedder,
+    ProviderError,
+    Reranker,
+    build_embedder,
+    build_generator,
+    build_reranker,
+    check_role,
+    load_config,
+    require_local,
+)
 from app.rag import RetrievalError, depth, describe_search, rerank, retrieve
+from app.snapshot import SnapshotError, check_manifest, file_hash, write_manifest
 from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore, Store, StoreError
 from app.store_pgvector import PgVectorStore, PostgresIndex

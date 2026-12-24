@@ -57,7 +57,7 @@ def _run(args, generator: Generator | None, judge: Generator | None) -> int:
     hybrid, reranker = bool(config and config.hybrid), configured_reranker(config)
     if reranker:
         providers["rerank_provider"] = config.role("rerank").profile.name
-    now = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.UTC)
     path = Path(args.output) / corpus.name / f"{args.suite}-{now:%Y%m%dT%H%M%S%fZ}.json"
     traces = TraceStore(path.with_suffix(".traces.sqlite"))  # not with your own questions, which it would swamp in the counts
     store = open_index(store_path, embedder)

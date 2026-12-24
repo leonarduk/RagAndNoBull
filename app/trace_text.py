@@ -4,12 +4,26 @@ Everything here is worked out from the saved trace. Where the trace does not hol
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
 from app.live_data import ALWAYS, EXCEPTION
-from app.trace import AGENT_RUN, ALLOWED, CHECKS, ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, TOOL, TOOL_CALL, WARNED
+from app.trace import (
+    AGENT_RUN,
+    ALLOWED,
+    CHECKS,
+    ERROR,
+    ERROR_TYPE,
+    INPUT_TOKENS,
+    MODEL,
+    OUTPUT_TOKENS,
+    PROVIDER,
+    REFUSED,
+    TOOL,
+    TOOL_CALL,
+    WARNED,
+)
 
 _BAD_REPLY = {"empty_reply": "It was empty.", "no_citation": "It cited nothing.", "unknown_citation": "It cited a source it was not given."}
 NO_TEXT = "Traces never hold the question or the answer. Recognise one by its time, command and question length."

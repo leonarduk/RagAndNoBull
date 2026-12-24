@@ -4,8 +4,8 @@ Answers and refusals (Session 4) build on this.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Sequence
 
 from app.keywords import bm25, fuse
 from app.providers import Embedder, Reranker

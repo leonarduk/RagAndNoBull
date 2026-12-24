@@ -4,8 +4,8 @@ import pytest
 
 from app.cli import main as app_main
 from app.rag import RetrievedChunk
-from evals.__main__ import main
 from evals import common
+from evals.__main__ import main
 from evals.retrieval import EvalError, PassageResult, QuestionResult, score_passage, summarise, wilson
 
 DOCS = {"a": "Bring a passport. It must be valid.", "b": "Bring a valid passport."}

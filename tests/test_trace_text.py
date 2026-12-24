@@ -5,7 +5,20 @@ import pytest
 
 from app import cli
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
-from app.trace import AGENT_RUN, ALLOWED, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, TOOL_CALL, WARNED, TraceStore, Tracing, record_lookup
+from app.trace import (
+    AGENT_RUN,
+    ALLOWED,
+    INPUT_TOKENS,
+    MODEL,
+    OUTPUT_TOKENS,
+    PROVIDER,
+    REFUSED,
+    TOOL_CALL,
+    WARNED,
+    TraceStore,
+    Tracing,
+    record_lookup,
+)
 
 DAY = 86_400 * 10**9
 SEARCHED = ("live_data", "embed", "search", "relevance")

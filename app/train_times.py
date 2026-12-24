@@ -12,13 +12,28 @@ import os
 import re
 import sys
 import threading
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Mapping
 
 from app.gtfs import GtfsError, Timetable, Train, clean
-from app.live import (FOUND, INVALID, LOOKUP_FAILED, NOT_FOUND, Download, Downloader, LiveConfigError, LookupFailed, are_strings,
-                      check_https, download, load_section, parse_day, phrases, stamp)
+from app.live import (
+    FOUND,
+    INVALID,
+    LOOKUP_FAILED,
+    NOT_FOUND,
+    Download,
+    Downloader,
+    LiveConfigError,
+    LookupFailed,
+    are_strings,
+    check_https,
+    download,
+    load_section,
+    parse_day,
+    phrases,
+    stamp,
+)
 
 NEED_STATION = "need_station"  # the place is unknown, or could mean several stations
 
@@ -61,7 +76,7 @@ class TrainTimes:
         self.source = source
         self._failure_message = failure_message
         self._download = downloader or download
-        self._now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+        self._now = now or (lambda: dt.datetime.now(dt.UTC))
         self._zip_path = Path(cache_dir) / "timetable.zip"
         self._meta_path = Path(cache_dir) / "timetable.json"
         self._lock = threading.Lock()

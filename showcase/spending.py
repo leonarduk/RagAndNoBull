@@ -13,10 +13,10 @@ import datetime as dt
 import json
 import sqlite3
 import threading
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
 
 from app.providers import ConfigError, ProviderError, Transport
 from showcase.settings import Price, Spending
@@ -38,7 +38,7 @@ class CapReached(ProviderError):
 class Ledger:
     """What was spent, in a file, so that a restart does not forget it. If the file cannot be used, nothing is spent."""
 
-    def __init__(self, path: Path, cap: Decimal | None, now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc),
+    def __init__(self, path: Path, cap: Decimal | None, now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
                  free: bool = False):
         """free means that no model in use costs money, so there is nothing to run out of."""
         self.path, self._now, self._free = Path(path), now, free

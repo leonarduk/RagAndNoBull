@@ -11,12 +11,23 @@ from app.answer import SYSTEM_PROMPT, Answer, answer_question
 from app.api import answer_json
 from app.fetch import read_meta
 from app.live_data import load_live_data
-from app.providers import (Config, ConfigError, Embedder, Generator, Reranker, Transport, _urllib_transport, build_embedder,
-                           build_generator, build_reranker, is_hosted)
+from app.providers import (
+    Config,
+    ConfigError,
+    Embedder,
+    Generator,
+    Reranker,
+    Transport,
+    _urllib_transport,
+    build_embedder,
+    build_generator,
+    build_reranker,
+    is_hosted,
+)
 from app.rag import RetrievalError, describe_search
+from app.snapshot import file_hash
 from app.sources import community_ids, corpus_raw_dir, load_sources, shareable_ids
 from app.store import SQLiteStore
-from app.snapshot import file_hash
 from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
 from showcase.evidence import explain, track_record
 from showcase.release import Release, current
