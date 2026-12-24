@@ -7,7 +7,6 @@ import pytest
 import app
 from app.cli import main
 
-
 # Version 1 can be imported but lacks the names this project uses. An empty package stands in for it.
 OLD = {"mcp": ModuleType("mcp"), "mcp.server": ModuleType("mcp.server")}
 MISSING = {"mcp": None}  # makes every import of it fail

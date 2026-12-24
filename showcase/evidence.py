@@ -5,7 +5,7 @@ position, and is sent to this visitor only. Nothing here is saved, and there is 
 """
 from __future__ import annotations
 
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 from app.answer import ANSWERED, REJECTED
 from app.rag import RetrievedChunk

@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED, SYSTEM_PROMPT, Answer, answer_question
 from app.live_data import load_live_data

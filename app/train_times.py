@@ -12,13 +12,28 @@ import os
 import re
 import sys
 import threading
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Mapping
 
 from app.gtfs import GtfsError, Timetable, Train, clean
-from app.live import (FOUND, INVALID, LOOKUP_FAILED, NOT_FOUND, Download, Downloader, LiveConfigError, LookupFailed, are_strings,
-                      check_https, download, load_section, parse_day, phrases, stamp)
+from app.live import (
+    FOUND,
+    INVALID,
+    LOOKUP_FAILED,
+    NOT_FOUND,
+    Download,
+    Downloader,
+    LiveConfigError,
+    LookupFailed,
+    are_strings,
+    check_https,
+    download,
+    load_section,
+    parse_day,
+    phrases,
+    stamp,
+)
 
 NEED_STATION = "need_station"  # the place is unknown, or could mean several stations
 
@@ -61,7 +76,7 @@ class TrainTimes:
         self.source = source
         self._failure_message = failure_message
         self._download = downloader or download
-        self._now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+        self._now = now or (lambda: dt.datetime.now(dt.UTC))
         self._zip_path = Path(cache_dir) / "timetable.zip"
         self._meta_path = Path(cache_dir) / "timetable.json"
         self._lock = threading.Lock()
@@ -104,12 +119,12 @@ class TrainTimes:
             configured = any(set(found) <= set(ids) for ids in self.source.places.values())
             if not found or (len(found) > 1 and not configured):
                 names = sorted(timetable.stations[station] for station in found)
-                return [], [], dict(status=NEED_STATION, place=role, choices=names[:MAX_CHOICES], message=(
+                return [], [], {"status": NEED_STATION, "place": role, "choices": names[:MAX_CHOICES], "message": (
                     f"Several stations match the {role}. Ask which one is meant." if found else
-                    f"No station in this timetable matches the {role}. It may be spelled differently or served by others."))
+                    f"No station in this timetable matches the {role}. It may be spelled differently or served by others.")}
             stations[role] = found
         if set(stations["origin"]) & set(stations["destination"]):
-            return [], [], dict(status=INVALID, message="the origin and destination are the same place")
+            return [], [], {"status": INVALID, "message": "the origin and destination are the same place"}
         return stations["origin"], stations["destination"], None
 
     def timetable(self, newer: bool = False) -> tuple[Timetable, dt.datetime, dt.datetime | None]:

@@ -8,9 +8,9 @@ Each corpus has its own schema (rag_<corpus>), so one database can hold several.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Iterator, Sequence
 
 import numpy as np
 

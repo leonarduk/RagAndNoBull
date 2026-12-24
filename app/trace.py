@@ -14,10 +14,10 @@ import sqlite3
 import sys
 import threading
 import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable, Iterator, Mapping, Sequence
 
 from opentelemetry.context import Context
 from opentelemetry.sdk.resources import Resource
@@ -178,7 +178,7 @@ class TraceStore(SpanExporter):
             steps = db.execute("SELECT name, status, ms, fields FROM steps WHERE trace_id = ? ORDER BY position", (trace_id,))
             chunks = db.execute("SELECT fields FROM chunks WHERE trace_id = ? ORDER BY position", (trace_id,))
             guardrails = db.execute("SELECT fields FROM guardrails WHERE trace_id = ? ORDER BY position", (trace_id,)) if _has_guardrails(db) else []
-            started_at = datetime.fromtimestamp(trace[0] / 1e9, timezone.utc).isoformat(timespec="milliseconds")
+            started_at = datetime.fromtimestamp(trace[0] / 1e9, UTC).isoformat(timespec="milliseconds")
             return {"trace_id": trace_id, "started_at": started_at, "ms": trace[1], **json.loads(trace[2]),
                     "steps": [{"name": name, "status": status, "ms": ms, **json.loads(fields)} for name, status, ms, fields in steps],
                     "guardrails": [json.loads(fields) for fields, in guardrails], "chunks": [json.loads(fields) for fields, in chunks]}

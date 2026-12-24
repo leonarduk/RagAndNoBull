@@ -1,4 +1,5 @@
 import random
+from itertools import pairwise
 
 import pytest
 
@@ -49,7 +50,7 @@ def test_every_word_is_covered_and_words_are_not_cut():
 def test_consecutive_chunks_overlap_by_about_the_overlap():
     text = words(400, seed=2)
     chunks = chunk_text(text, size=200, overlap=50)
-    for previous, current in zip(chunks, chunks[1:]):
+    for previous, current in pairwise(chunks):
         shared = previous.end - current.start
         assert 0 < shared <= 50
         assert current.start > previous.start
@@ -58,7 +59,7 @@ def test_consecutive_chunks_overlap_by_about_the_overlap():
 def test_zero_overlap_chunks_do_not_overlap():
     text = words(300, seed=3)
     chunks = chunk_text(text, size=120, overlap=0)
-    for previous, current in zip(chunks, chunks[1:]):
+    for previous, current in pairwise(chunks):
         assert current.start >= previous.end
 
 

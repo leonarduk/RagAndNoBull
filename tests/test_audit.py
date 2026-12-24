@@ -8,7 +8,7 @@ import pytest
 
 from app.audit import AGENT, APPROVED, DECLINED, DONE, FAILED, PERSON, PROPOSED, STARTED, AuditError, AuditTrail, by_action
 
-NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.UTC)
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_only_numbers_may_be_kept(trail):
 
 
 def test_an_action_that_crosses_new_year_stays_in_one_file(tmp_path):
-    times = iter([dt.datetime(2030, 12, 31, 23, 59, tzinfo=dt.timezone.utc)] * 2 + [dt.datetime(2031, 1, 1, tzinfo=dt.timezone.utc)] * 9)
+    times = iter([dt.datetime(2030, 12, 31, 23, 59, tzinfo=dt.UTC)] * 2 + [dt.datetime(2031, 1, 1, tzinfo=dt.UTC)] * 9)
     trail = AuditTrail(tmp_path, lambda: next(times))
     complete(trail)
     complete(trail)

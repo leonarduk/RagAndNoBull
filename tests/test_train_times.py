@@ -3,13 +3,13 @@ import http.server
 import threading
 
 import pytest
+from gtfs_sample import make_zip
 
 from app.live import Download, LiveConfigError, LookupFailed, download
 from app.train_times import TimetableSource, TrainTimes, load_timetable_source
-from gtfs_sample import make_zip
 
-START = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.timezone.utc)
-UPDATED = dt.datetime(2030, 1, 6, 0, 8, tzinfo=dt.timezone.utc)
+START = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.UTC)
+UPDATED = dt.datetime(2030, 1, 6, 0, 8, tzinfo=dt.UTC)
 SOURCE = TimetableSource(name="Sample trains", page="https://example.test/data", download="https://example.test/t.zip",
                          licence="CC BY 4.0", credit="Source: Sample", not_included=("fares",),
                          places={"Alba": ("A1", "A2"), "Brezo": ("B1",)})

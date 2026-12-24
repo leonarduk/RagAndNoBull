@@ -11,13 +11,26 @@ import math
 import sys
 import threading
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 from app.gtfs import clean
-from app.live import (FOUND, INVALID, LOOKUP_FAILED, NOT_FOUND, Downloader, LiveConfigError, LookupFailed, check_https, download,
-                      load_section, parse_day, phrases, stamp)
+from app.live import (
+    FOUND,
+    INVALID,
+    LOOKUP_FAILED,
+    NOT_FOUND,
+    Downloader,
+    LiveConfigError,
+    LookupFailed,
+    check_https,
+    download,
+    load_section,
+    parse_day,
+    phrases,
+    stamp,
+)
 
 NEED_PLACE = "need_place"
 
@@ -75,7 +88,7 @@ class Weather:
         self.source = source
         self._failure_message = failure_message
         self._download = downloader or (lambda url: download(url, MAX_REPLY, seconds=20))
-        self._now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+        self._now = now or (lambda: dt.datetime.now(dt.UTC))
         self._lock = threading.Lock()
         self._kept: dict[tuple[str, dt.date], tuple[dt.datetime, dict]] = {}
 

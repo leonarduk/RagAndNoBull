@@ -21,12 +21,24 @@ certs = ["certifi"]  # root certificates for fetch, needed on some Windows machi
 mcp = ["mcp>=2.4,<3"]  # the MCP server only
 pgvector = ["psycopg[binary]>=3.2,<4"]  # the PostgreSQL store only
 test = ["pytest>=8"]
+lint = ["ruff==0.16.10"]  # exact, because a new version can add rules and fail a pull request that changed nothing
 
 [tool.setuptools.packages.find]
 include = ["app*", "evals*", "showcase*"]
 
 [tool.setuptools.package-data]
 showcase = ["static/*"]
+
+[tool.ruff]
+line-length = 140
+
+# Ruff's default rules, without three that only ask for a different layout.
+[tool.ruff.lint]
+ignore = [
+    "ISC004",  # brackets around a long string inside a list
+    "SIM102",  # one "if" instead of two nested ones
+    "SIM117",  # one "with" instead of two nested ones
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

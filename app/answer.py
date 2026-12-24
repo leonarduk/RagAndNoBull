@@ -7,8 +7,8 @@ cites sources it was given. They do not prove that a source supports the claim: 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
-from typing import Collection, Sequence
 
 from app.live_data import LiveDataRules
 from app.providers import Embedder, Generator, Reranker, is_hosted

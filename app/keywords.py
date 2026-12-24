@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from typing import Sequence
+from collections.abc import Sequence
 
 K1 = 1.2  # how quickly repeats of a word stop adding to the score
 B = 0.75  # how much longer texts are marked down, 0 to 1

@@ -4,12 +4,12 @@ import shutil
 import threading
 
 import pytest
+from test_api import call
 
 from app import cli
 from app.api import AskServer
 from app.providers import FakeGenerator, ProviderError, build_generator, parse_config
 from app.trace import INPUT_TOKENS, MODEL, PROVIDER, TraceStore, Tracing
-from test_api import call
 
 MARKERS = {name: f"zz{name}zz" for name in ("question", "chunk", "reply", "key", "address", "error", "usage", "title")}
 QUESTION = f"How long must my passport be valid? {MARKERS['question']}"

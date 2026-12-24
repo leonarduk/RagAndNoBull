@@ -4,8 +4,8 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from mcp import Client
 from mcp.server import MCPServer

@@ -130,14 +130,14 @@ def _lines(release: Release, source: str) -> set[str]:
 
 def record(root: Path, kind: str, problems: list[str], notes: list[str], now: dt.datetime | None = None) -> None:
     """The page shows visitors only the date and whether a problem was found."""
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     write_json(root / "health.json", {"checked_at": now.isoformat(timespec="seconds"), "kind": kind, "ok": not problems,
                                       "problems": problems, "notes": notes})
 
 
 def watch(url: str, days: int, opener: Opener | None = None, now: dt.datetime | None = None) -> list[str]:
     """Ask the page itself, from somewhere else. This also notices a page that is down, or checks that stopped running."""
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     if not url.startswith(("https://", "http://")):
         return [f"not a web address: {url}"]
     try:

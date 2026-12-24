@@ -11,8 +11,8 @@ import json
 import ssl
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from app.sources import SourceEntry
 
@@ -104,7 +104,7 @@ def fetch_source(
         "url": entry.url,
         "file": file_name,
         "content_type": content_type,
-        "retrieved_on": (today or dt.datetime.now(dt.timezone.utc).date()).isoformat(),
+        "retrieved_on": (today or dt.datetime.now(dt.UTC).date()).isoformat(),
         "sha256": hashlib.sha256(body).hexdigest(),
         "bytes": len(body),
     }

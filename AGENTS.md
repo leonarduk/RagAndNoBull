@@ -53,7 +53,7 @@ Each corpus is a sub-project in its own top-level folder. It holds its `sources.
 
 ## Before every commit or push
 
-1. Run the tests. GitHub also runs them on Linux and Windows for every pull request.
+1. Run the tests and `ruff check .` (`pip install -e '.[lint]'`). GitHub also runs both for every pull request, the tests on Linux and Windows.
 2. Check the diff for secrets and personal data.
 3. Confirm `DECISIONS.md` and the README still match the code.
 

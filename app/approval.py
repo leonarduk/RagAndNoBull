@@ -8,9 +8,10 @@ Each step is written to the audit trail before the next one happens. If that fai
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Mapping, Protocol
+from typing import Protocol
 
 from app.audit import AGENT, APPROVED, DECLINED, DONE, FAILED, PERSON, STARTED, AuditedAction, AuditError, AuditTrail
 

@@ -11,7 +11,8 @@ import json
 import sys
 import threading
 import traceback
-from typing import Annotated, Callable
+from collections.abc import Callable
+from typing import Annotated
 
 from mcp.server import MCPServer
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
@@ -138,7 +139,7 @@ class _Documents:
         except (ConfigError, ProviderError, RetrievalError, LiveDataError, StoreError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return self._failed("cannot answer now: the server's log has the reason")
-        except Exception:
+        except Exception:  # noqa: BLE001 - the caller gets a clean error, the log gets the details
             traceback.print_exc()
             return self._failed("unexpected error: the server's log has the reason")
         data = answer_json(answer)

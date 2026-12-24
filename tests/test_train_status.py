@@ -2,14 +2,14 @@ import datetime as dt
 import json
 
 import pytest
+from gtfs_sample import TABLES, make_zip
 
 from app.gtfs import Timetable
 from app.live import Download, LiveConfigError, LookupFailed
 from app.train_status import StatusSource, TrainStatus, load_status_source
 from app.train_times import TimetableSource, TrainTimes
-from gtfs_sample import TABLES, make_zip
 
-NOW = dt.datetime(2030, 1, 7, 9, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2030, 1, 7, 9, 0, tzinfo=dt.UTC)
 TIMETABLE = TimetableSource(name="Sample trains", page="p", download="https://example.test/t.zip", licence="l", credit="c",
                             places={"Alba": ("A1", "A2"), "Brezo": ("B1",)})
 SOURCE = StatusSource(name="Sample delays", page="https://example.test/live", download="https://example.test/live.json",

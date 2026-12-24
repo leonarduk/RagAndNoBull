@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Sequence
 
 from app.audit import APPROVED, DECLINED, DONE, FAILED, PROPOSED, STARTED
 from app.trace_text import table

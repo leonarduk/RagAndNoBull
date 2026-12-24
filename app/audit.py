@@ -13,9 +13,9 @@ import hashlib
 import json
 import sqlite3
 import uuid
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
 
 PROPOSED, APPROVED, DECLINED, STARTED, DONE, FAILED = "proposed", "approved", "declined", "started", "done", "failed"
 AGENT, PERSON = "agent", "person"  # who acted. Never a name: one person uses this, so a name would only add personal data
@@ -44,10 +44,10 @@ class AuditError(Exception):
 class AuditTrail:
     """One file a year, kept until the owner deletes the whole file."""
 
-    def __init__(self, folder: str | Path, now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc), timeout: float = 5):
+    def __init__(self, folder: str | Path, now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC), timeout: float = 5):
         self.folder, self._now, self._timeout = Path(folder), now, timeout
 
-    def propose(self, kind: str, details: Mapping[str, int], shown: str, run_id: str = "") -> "AuditedAction":
+    def propose(self, kind: str, details: Mapping[str, int], shown: str, run_id: str = "") -> AuditedAction:
         """Record that the agent asks to do something. shown is everything the person sees; only its checksum is kept."""
         if not all(type(value) in (int, bool) for value in details.values()):
             raise AuditError(f"{kind}: only numbers may go in an audit record")
@@ -84,8 +84,9 @@ class AuditTrail:
             with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=self._timeout)) as db:
                 db.row_factory = sqlite3.Row
                 rows = db.execute(f"SELECT {', '.join(_FIELDS)}, checksum FROM records ORDER BY number")
+                # Looping over a sqlite3.Row gives its values, so .keys() is needed for the names.
                 # Only numbers and text are ever written. Anything else was put there later, and as text it fails its checksum.
-                records = [{name: row[name] if isinstance(row[name], (int, str)) else str(row[name]) for name in row.keys()} for row in rows]
+                records = [{name: row[name] if isinstance(row[name], (int, str)) else str(row[name]) for name in row.keys()} for row in rows]  # noqa: SIM118
                 return records, {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
         except sqlite3.Error as exc:
             raise AuditError(f"cannot read the audit file {path}: {exc}") from exc
@@ -107,7 +108,7 @@ class AuditTrail:
             raise AuditError(f"the audit record could not be written to {path}: {exc}") from exc
 
     def _utc(self) -> dt.datetime:
-        return self._now().astimezone(dt.timezone.utc)
+        return self._now().astimezone(dt.UTC)
 
 
 class AuditedAction:

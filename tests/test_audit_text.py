@@ -8,7 +8,7 @@ import pytest
 from app import cli
 from app.audit import AGENT, APPROVED, DECLINED, DONE, FAILED, PERSON, STARTED, AuditTrail
 
-NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2030, 1, 6, 9, 0, tzinfo=dt.UTC)
 
 
 @pytest.fixture

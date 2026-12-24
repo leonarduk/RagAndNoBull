@@ -14,9 +14,9 @@ import datetime as dt
 import json
 import os
 import shutil
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Collection
 
 import yaml
 
@@ -118,7 +118,7 @@ def build(corpus_dir: Path, root: Path, config: Config, embedder: Embedder, get_
     if not entries:
         raise ReleaseError(f"no source in {corpus_dir / 'sources.yaml'} has a verified licence")
     ids = {entry.id for entry in entries}
-    now = now or dt.datetime.now(dt.timezone.utc)
+    now = now or dt.datetime.now(dt.UTC)
     release = Release(root / "releases" / f"{now:%Y%m%dT%H%M%S%fZ}", corpus_dir.name)
     release.corpus_dir.mkdir(parents=True)
     try:

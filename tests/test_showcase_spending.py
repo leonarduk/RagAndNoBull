@@ -27,7 +27,7 @@ class Server:
 
 
 def ledger(tmp_path, cap="1", month=1):
-    return Ledger(tmp_path / "spending.sqlite", Decimal(cap), lambda: dt.datetime(2027, month, 5, tzinfo=dt.timezone.utc))
+    return Ledger(tmp_path / "spending.sqlite", Decimal(cap), lambda: dt.datetime(2027, month, 5, tzinfo=dt.UTC))
 
 
 def pay(server, book, **settings):

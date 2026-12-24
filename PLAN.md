@@ -75,7 +75,7 @@ Seven hard rules bind every change; the design decisions below are already made,
 - **Answers:** every answer cites its sources with the retrieval date. A question the sources cannot support gets a refusal. Live-data questions (rule 8) are never answered from documents.
 - **Local-only sources:** a source marked `local_only: true` never goes to a model on another computer. The judge skips the questions that involve one, `ask` stops with a message, and `ingest` reports the source as failed. Skipped questions are counted and left out of the scores.
 - **Traceability:** store the embedding model name with the index (changing it means re-indexing), and log the provider and model on every eval run and results row.
-- **Dependencies:** numpy and PyYAML at runtime, pypdf optional for PDF sources, pytest for tests. HTTP and HTML conversion use the standard library. Config is YAML: `config.example.yaml` is committed, `config.yaml` is git-ignored.
+- **Dependencies:** numpy and PyYAML at runtime, pypdf optional for PDF sources, pytest for tests, ruff to check the code. HTTP and HTML conversion use the standard library. Config is YAML: `config.example.yaml` is committed, `config.yaml` is git-ignored.
 - **Licence:** PolyForm Noncommercial 1.0.0. Do not change it or add code copied from other projects without checking compatibility.
 
 ## Repo layout
@@ -351,6 +351,7 @@ python -m evals travel            # score retrieval on verified questions; add -
 python -m evals travel refusal    # ask every verified question and score the refusals
 python -m app ingest travel --embedder hash   # offline dry run, no model server
 pytest                            # offline tests; tests marked `service` are skipped
+ruff check .                      # code check; needs pip install -e '.[lint]'
 ```
 
-Before every commit or push: run the tests, check the diff for secrets and personal data, and confirm `DECISIONS.md` and the README still match the code.
+Before every commit or push: run the tests and `ruff check .`, check the diff for secrets and personal data, and confirm `DECISIONS.md` and the README still match the code.

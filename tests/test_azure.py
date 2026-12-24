@@ -9,7 +9,15 @@ import pytest
 from app import providers
 from app.cli import main
 from app.providers import (
-    ConfigError, ProviderError, build_embedder, build_generator, check_role, is_hosted, load_config, parse_config, require_local,
+    ConfigError,
+    ProviderError,
+    build_embedder,
+    build_generator,
+    check_role,
+    is_hosted,
+    load_config,
+    parse_config,
+    require_local,
 )
 
 BASE = "https://sample.openai.azure.com/openai/v1"

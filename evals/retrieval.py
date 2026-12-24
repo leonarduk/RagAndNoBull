@@ -5,9 +5,9 @@ Part of a passage is not a hit, because half a rule is not an answer.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
 
 from app.documents import read_document
 from app.fetch import read_meta
@@ -17,7 +17,14 @@ from app.rag import RetrievedChunk, depth, rerank, retrieve
 from app.snapshot import check_manifest
 from app.sources import corpus_raw_dir
 from app.store import Store
-from evals.common import EvalError, check_index, describe_search, file_hash, select_rows, wilson  # EvalError and wilson: also imported from here
+from evals.common import (  # EvalError and wilson: also imported from here
+    EvalError,
+    check_index,
+    describe_search,
+    file_hash,
+    select_rows,
+    wilson,
+)
 
 Span = tuple[str, int, int]  # source_id, start, end
 

@@ -5,7 +5,20 @@ import pytest
 
 from app import cli
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
-from app.trace import AGENT_RUN, ALLOWED, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, TOOL_CALL, WARNED, TraceStore, Tracing, record_lookup
+from app.trace import (
+    AGENT_RUN,
+    ALLOWED,
+    INPUT_TOKENS,
+    MODEL,
+    OUTPUT_TOKENS,
+    PROVIDER,
+    REFUSED,
+    TOOL_CALL,
+    WARNED,
+    TraceStore,
+    Tracing,
+    record_lookup,
+)
 
 DAY = 86_400 * 10**9
 SEARCHED = ("live_data", "embed", "search", "relevance")
@@ -129,7 +142,7 @@ def test_a_failure_outside_the_steps_is_explained(store, show):
 def test_the_list_is_newest_first_and_can_be_cut_short(tmp_path, show):
     path, ids = tmp_path / "data" / "demo" / "traces.sqlite", []
     for day, status in ((1000, LIVE_DATA), (1002, NOT_COVERED), (1001, ANSWERED)):
-        ids.append(save(TraceStore(path, now=lambda: day * DAY), status, SEARCHED, scores=(0.58,)))
+        ids.append(save(TraceStore(path, now=lambda day=day: day * DAY), status, SEARCHED, scores=(0.58,)))
     code, out, _ = show()
     rows = [line.split() for line in out.splitlines()[4:]]
     assert code == 0 and [row[0] for row in rows] == [ids[i][:8] for i in (1, 2, 0)]

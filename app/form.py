@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from typing import Callable
+from collections.abc import Callable
 
 from app.agent_settings import AgentSettings, Values, as_text, fill
 from app.approval import Ask, is_yes

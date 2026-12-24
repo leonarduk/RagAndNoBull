@@ -14,8 +14,8 @@ import sys
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from app.api import HOST, AskHandler, AskServer, RequestError
 from showcase.service import Service
@@ -73,7 +73,7 @@ class Visitors:
 
 
 class PageHandler(AskHandler):
-    server: "PageServer"
+    server: PageServer
     _has_place = _closed = False
 
     def do_GET(self) -> None:
@@ -92,7 +92,7 @@ class PageHandler(AskHandler):
         elif path == "/about":
             try:
                 self._send(200, self.server.service.about())
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - the visitor gets a clean error, the log gets the details
                 self._log_failure(exc)
                 self._send(503, {"error": "the demo is not ready"})
         else:
@@ -108,7 +108,7 @@ class PageHandler(AskHandler):
     def _admit(self) -> None:
         try:
             is_open = self.server.service.is_open()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - as above
             self._log_failure(exc)
             raise RequestError(503, "the demo cannot answer now") from None
         if not is_open:

@@ -10,7 +10,15 @@ from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED, Answ
 from app.cli import main as app_main
 from app.ingest import ingest_corpus
 from app.providers import (
-    FakeGenerator, HashEmbedder, OpenAIEmbedder, OpenAIGenerator, Profile, RoleAssignment, _urllib_transport, is_hosted, on_this_computer,
+    FakeGenerator,
+    HashEmbedder,
+    OpenAIEmbedder,
+    OpenAIGenerator,
+    Profile,
+    RoleAssignment,
+    _urllib_transport,
+    is_hosted,
+    on_this_computer,
 )
 from app.rag import RetrievedChunk
 from app.sources import SourceError, load_sources, shareable_ids

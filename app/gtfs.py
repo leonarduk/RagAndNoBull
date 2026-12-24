@@ -14,8 +14,8 @@ import unicodedata
 import zipfile
 import zlib
 from collections import Counter, defaultdict
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Collection, Iterator, Mapping, Sequence
 
 MAX_UNPACKED = 300_000_000  # bytes, over all the tables that are read
 MAX_NAME = 80  # characters
@@ -65,7 +65,7 @@ class Timetable:
         except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, UnicodeDecodeError, csv.Error) as exc:
             raise GtfsError(f"not a readable GTFS zip: {exc}") from exc
 
-    def _read(self, tables: "_Tables") -> None:
+    def _read(self, tables: _Tables) -> None:
         if any(tables.rows("frequencies.txt", (), optional=True)):
             raise GtfsError("trains given as 'every N minutes' are not supported")
         self.stations = {row["stop_id"]: clean(row["stop_name"]) for row in tables.rows("stops.txt", ("stop_id", "stop_name"))}
@@ -223,7 +223,7 @@ def _minutes(text: str) -> int | None:
 
 def _date(text: str) -> dt.date:
     try:
-        return dt.datetime.strptime(text, "%Y%m%d").date()
+        return dt.datetime.strptime(text, "%Y%m%d").date()  # noqa: DTZ007 - a day has no time zone
     except ValueError:
         raise GtfsError(f"not a date: {clean(text)!r}") from None
 

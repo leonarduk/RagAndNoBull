@@ -1,5 +1,6 @@
 import os
 import uuid
+from contextlib import suppress
 
 import pytest
 
@@ -30,10 +31,8 @@ def store_factory(request, tmp_path):
 
     yield make
     for store in created:
-        try:
+        with suppress(Exception):
             store.close()
-        except Exception:
-            pass
     if request.param == "pgvector":
         import psycopg
 

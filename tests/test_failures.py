@@ -9,8 +9,7 @@ import pytest
 from app.answer import NOT_COVERED, answer_question
 from app.cli import main
 from app.ingest import IngestError, ingest_source
-from app.providers import (FakeGenerator, HashEmbedder, OpenAIEmbedder, OpenAIGenerator, ProviderError, _urllib_transport,
-                           parse_config)
+from app.providers import FakeGenerator, HashEmbedder, OpenAIEmbedder, OpenAIGenerator, ProviderError, _urllib_transport, parse_config
 from app.sources import SourceEntry
 from app.store import NewChunk, SQLiteStore, StoreError
 

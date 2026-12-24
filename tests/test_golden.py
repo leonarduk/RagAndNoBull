@@ -1,9 +1,9 @@
 import pytest
 
 from app.cli import main
+from app.fetch import fetch_source
 from app.golden import GoldenError, Passage, parse_passages, passage_hash
 from app.sources import corpus_raw_dir, load_sources
-from app.fetch import fetch_source
 
 PAGE = "# Rules\nBring a passport.\n- Valid for\n3 months\nPay the fee. Pay the fee."
 

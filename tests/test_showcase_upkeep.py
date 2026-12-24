@@ -2,6 +2,7 @@ import datetime as dt
 import json
 
 import pytest
+from showcase_sample import PAGES, download, make_models, opener, write_corpus
 
 from app.fetch import FetchError
 from app.providers import ProviderError
@@ -9,7 +10,6 @@ from app.sources import load_sources
 from showcase import release as releases
 from showcase.__main__ import main
 from showcase.upkeep import compare, watch
-from showcase_sample import PAGES, download, make_models, opener, write_corpus
 
 ANSWER = "Three suitcases [1]."
 ALERT_AT = {"search": 2, "outcomes": 3}
@@ -130,7 +130,7 @@ def test_watching_from_outside_notices_bad_old_and_missing_checks(page, days, ex
             raise FetchError("down")
         return json.dumps(page).encode(), "application/json"
 
-    found = watch("https://demo.test/", 8, get, dt.datetime(2027, 1, days, 7, tzinfo=dt.timezone.utc))
+    found = watch("https://demo.test/", 8, get, dt.datetime(2027, 1, days, 7, tzinfo=dt.UTC))
     assert len(found) == len(expected) and all(text in problem for text, problem in zip(expected, found))
 
 

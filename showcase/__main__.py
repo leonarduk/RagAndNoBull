@@ -21,7 +21,8 @@ from app.snapshot import SnapshotError
 from app.sources import SourceError, corpus_raw_dir
 from app.store import StoreError
 from evals.common import EvalError
-from showcase import release as releases, upkeep
+from showcase import release as releases
+from showcase import upkeep
 from showcase.release import Release, ReleaseError
 from showcase.scores import measure
 from showcase.server import HOST, PageServer
@@ -95,7 +96,7 @@ def _upkeep(corpus: Path, root: Path, models: Models | None, args, opener: Opene
             problems, notes = upkeep.check(corpus, root, page, models, args.search_only)
         else:
             problems, notes = upkeep.refresh(corpus, root, page, config, models, opener, args.search_only)
-    except Exception as exc:  # whatever went wrong, nobody knows whether quality dropped
+    except Exception as exc:  # noqa: BLE001 - whatever went wrong, nobody knows whether quality dropped
         if not isinstance(exc, ERRORS):
             traceback.print_exc()
         problems, notes = [f"the {args.command} did not finish: {exc}"], []
