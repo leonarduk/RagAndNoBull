@@ -17,7 +17,7 @@ import yaml
 
 from app.agent_settings import AgentConfigError
 from app.answer import ANSWERED, COMMUNITY_LABEL, LIVE_DATA, NOT_COVERED, SYSTEM_PROMPT, Answer, answer_question
-from app.api import AskServer
+from app.api import HOST, AskServer
 from app.approval import Ask, ask_at_keyboard
 from app.audit import AuditError, AuditTrail, by_action
 from app.audit_text import action_text
@@ -207,14 +207,15 @@ def index_location(config: Config, corpus: str) -> Path | PostgresIndex:
 def open_index(location: Path | PostgresIndex, embedder: Embedder, create: bool = False) -> Store:
     if not create and not location.exists():
         raise RetrievalError(f"{location} not found: run ingest first")
-    kind = PgVectorStore if isinstance(location, PostgresIndex) else SQLiteStore
-    return kind(location, embedder.index_name)
+    if isinstance(location, PostgresIndex):
+        return PgVectorStore(location, embedder.index_name)
+    return SQLiteStore(location, embedder.index_name)
 
 
 def configured_reranker(config: Config | None) -> Reranker | None:
     """The reranker, once its server answers, or None when reranking is off."""
     reranker = build_reranker(config)
-    if reranker:
+    if config and reranker:
         print(check_role(config.role("rerank"), probe=True))
     return reranker
 
@@ -285,7 +286,7 @@ def _serve(corpus: Path, args, generator: Generator | None) -> int:
         print(f"error: cannot use port {args.port}: {exc}", file=sys.stderr)
         return 1
     with server:
-        print(f"answering questions about {corpus.name} at http://{server.server_address[0]}:{server.server_port}/ask "
+        print(f"answering questions about {corpus.name} at http://{HOST}:{server.server_port}/ask "
               "(Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()

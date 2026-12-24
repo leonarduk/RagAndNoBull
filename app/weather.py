@@ -106,7 +106,7 @@ class Weather:
                                 message=f"Forecasts run from today to {DAYS_AHEAD} days ahead.")
         with self._lock:
             key = (name.casefold(), day)
-            fetched_at, details = self._kept.get(key, (None, None))
+            fetched_at, details = self._kept.get(key, (None, {}))
             if fetched_at is None or not dt.timedelta(0) <= now - fetched_at < MAX_AGE:
                 try:
                     details = self._fetch(name, day)
