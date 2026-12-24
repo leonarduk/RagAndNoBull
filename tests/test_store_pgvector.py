@@ -122,6 +122,28 @@ def test_an_ordinary_user_can_build_an_index_once_the_extension_exists(server_in
 
 
 @pytest.mark.service
+def test_someone_who_may_not_add_the_extension_is_told_what_to_ask_for(server_index):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    owner = f"owner_{uuid.uuid4().hex}"  # also the name of a new database, which has no extension yet
+    with psycopg.connect(server_index.url, autocommit=True) as db:
+        db.execute(f"CREATE ROLE {owner} LOGIN PASSWORD 'test'")
+        db.execute(f"CREATE DATABASE {owner} OWNER {owner} TEMPLATE template0")
+    try:
+        mine = PostgresIndex(make_conninfo(server_index.url, user=owner, password="test", dbname=owner), "demo")
+        with pytest.raises(StoreError, match="ask an administrator to run CREATE EXTENSION vector WITH SCHEMA public;"):
+            PgVectorStore(mine, "m")
+        with psycopg.connect(make_conninfo(server_index.url, dbname=owner)) as db:
+            db.execute("CREATE EXTENSION vector WITH SCHEMA public")  # the advice works
+        PgVectorStore(mine, "m").close()
+    finally:
+        with psycopg.connect(server_index.url, autocommit=True) as db:
+            db.execute(f"DROP DATABASE {owner} WITH (FORCE)")
+            db.execute(f"DROP ROLE {owner}")
+
+
+@pytest.mark.service
 def test_two_first_writers_cannot_save_different_vector_lengths(server_index):
     stores, results, start = [PgVectorStore(server_index, "m") for _ in range(2)], [], threading.Barrier(2)
 

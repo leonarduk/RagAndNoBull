@@ -168,7 +168,7 @@ pip install -e '.[pgvector]'
 docker run -d --name rag-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg16
 ```
 
-That server has no password, so keep it to your own computer. On a managed server, an administrator may have to run `CREATE EXTENSION vector` first. After `ingest`, a user with only `USAGE` on the schema and `SELECT` on its tables can search. Set `RAG_POSTGRES_URL` to `postgresql://postgres@127.0.0.1:5432/postgres`, remove the `#` before `postgres_url_env` in `config.yaml`, and run `ingest` again.
+That server has no password, so keep it to your own computer. On a managed server, an administrator may have to run `CREATE EXTENSION vector WITH SCHEMA public;` first. After `ingest`, a user with only `USAGE` on the schema and `SELECT` on its tables can search. Set `RAG_POSTGRES_URL` to `postgresql://postgres@127.0.0.1:5432/postgres`, remove the `#` before `postgres_url_env` in `config.yaml`, and run `ingest` again.
 
 | On 442 travel chunks (23 December 2026) | SQLite | pgvector |
 | --- | --- | --- |

@@ -80,7 +80,11 @@ class PgVectorStore(Store):
         with self._db.transaction():
             self._lock()  # two programs may start together
             self._db.execute("SET LOCAL client_min_messages = warning")
-            self._db.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+            try:
+                self._db.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+            except self._psycopg.errors.InsufficientPrivilege as exc:
+                raise StoreError("this PostgreSQL user may not add the pgvector extension: ask an administrator to run "
+                                 "CREATE EXTENSION vector WITH SCHEMA public; in this database, then try again") from exc
             self._db.execute(self._sql("CREATE SCHEMA IF NOT EXISTS {s}"))
             self._db.execute(self._sql("CREATE TABLE IF NOT EXISTS {s}.meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"))
             self._db.execute(self._sql(
