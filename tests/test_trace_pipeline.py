@@ -3,11 +3,12 @@ import threading
 
 import pytest
 
+from app.agent import LOOKUP_RULES
 from app.answer import answer_question
 from app.live_data import LiveDataRules
 from app.providers import FakeGenerator, HashEmbedder, ProviderError, Reply, build_generator, parse_config
 from app.store import NewChunk, SQLiteStore
-from app.trace import ERROR_TYPE, INPUT_TOKENS, OUTPUT_TOKENS, TraceStore, Tracing, record_tokens
+from app.trace import CHECKS, ERROR_TYPE, INPUT_TOKENS, OUTPUT_TOKENS, TraceStore, Tracing, record_tokens
 
 SOURCE = {"title": "T", "url": "u", "licence": "L", "retrieved_on": "2030-01-01", "start": 5, "end": 9}
 SEARCHED = ["live_data", "embed", "search", "relevance"]
@@ -100,6 +101,10 @@ LET_THROUGH = [("live_data", "allowed", "no_match"), ("relevance", "allowed", "c
 ], ids=lambda value: value[2] if isinstance(value, tuple) else "")
 def test_every_check_that_ran_is_recorded_whether_it_stopped_the_question_or_not(ask, options, before, last):
     assert decisions(ask(**options)) == [*LET_THROUGH[:before], last]
+
+
+def test_the_report_knows_every_check():
+    assert {check for check, *_ in LET_THROUGH} | {LOOKUP_RULES} == set(CHECKS)
 
 
 def test_the_numbers_and_sources_behind_a_decision_are_recorded(ask):

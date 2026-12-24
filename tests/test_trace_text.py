@@ -180,6 +180,38 @@ def test_reading_changes_nothing(tmp_path, show):
     assert old.path.read_bytes() == before and [path.name for path in old.path.parent.iterdir()] == ["traces.sqlite"]
 
 
+def test_the_report_matches_a_hand_count(store, show):
+    """Five traces: 3 let through by live data, 2 of those by relevance, and 1 that failed before any check."""
+    allowed, refused = ("live_data", ALLOWED, "no_match"), ("live_data", REFUSED, "always")
+    for decisions in ([allowed, ("relevance", ALLOWED, "close_enough")], [("live_data", ALLOWED, "exception"), ("relevance", ALLOWED, "close_enough"),
+                      ("community_warning", WARNED, "both_kinds_cited")], [allowed, ("relevance", REFUSED, "below_cutoff")], [refused], []):
+        with Tracing(store).question() as trace:
+            for decision in decisions:
+                trace.guardrail(*decision)
+    code, out, _ = show("--guardrails")
+    table = [line.split(maxsplit=5) for line in out.split("reasons\n")[1].split("\n\n")[0].splitlines()]
+    assert code == 0 and "in 4 of 5 traces" in out and "The rest hold none" in out
+    assert table == [["live_data", "4", "3", "1", "0", "no_match 2, exception 1, always 1"], ["relevance", "3", "2", "1", "0", "close_enough 2, below_cutoff 1"],
+                     ["hosted_model", "0", "0", "0", "0"], ["not_covered", "0", "0", "0", "0"], ["citations", "0", "0", "0", "0"],
+                     ["community_warning", "1", "0", "0", "1", "both_kinds_cited 1"], ["lookup_rules", "0", "0", "0", "0"]]
+
+
+def test_the_report_counts_a_check_it_does_not_know_and_takes_no_id(store, show):
+    save(store, ANSWERED, guardrail=("from_a_newer_version", REFUSED, "new_reason", {}))
+    assert ["from_a_newer_version", "1", "0", "1", "0", "new_reason", "1"] in [line.split() for line in show("--guardrails")[1].splitlines()]
+    code, out, err = show("abc", "--guardrails")
+    assert (code, out) == (1, "") and "takes no id" in err
+
+
+def test_the_report_without_traces_or_with_only_old_ones(store, show, tmp_path):
+    assert "No traces for demo yet" in show("--guardrails")[1] and not (tmp_path / "data").exists()
+    save(store, ANSWERED)
+    with sqlite3.connect(store.path) as db:
+        db.execute("DROP TABLE guardrails")
+    db.close()
+    assert "in 0 of 1 traces" in show("--guardrails")[1]
+
+
 def test_a_file_from_before_guardrails_can_still_be_read(store, show):
     trace_id = save(store, LIVE_DATA)
     with sqlite3.connect(store.path) as db:

@@ -9,7 +9,7 @@ from typing import Sequence
 
 from app.answer import ANSWERED, BLOCKED, LIVE_DATA, NOT_COVERED, REJECTED
 from app.live_data import ALWAYS, EXCEPTION
-from app.trace import ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, WARNED
+from app.trace import ALLOWED, CHECKS, ERROR, ERROR_TYPE, INPUT_TOKENS, MODEL, OUTPUT_TOKENS, PROVIDER, REFUSED, WARNED
 
 _BAD_REPLY = {"empty_reply": "It was empty.", "no_citation": "It cited nothing.", "unknown_citation": "It cited a source it was not given."}
 NO_TEXT = "Traces never hold the question or the answer. Recognise one by its time, command and question length."
@@ -21,6 +21,21 @@ def list_text(traces: Sequence[dict], total: int) -> str:
     rows += [(trace["trace_id"][:8], _when(trace), trace.get("entry", "?"), str(trace.get("question_characters", "?")),
               _took(trace["ms"]), _outcome(trace)[0]) for trace in traces]
     return "\n".join([f"The {len(traces)} most recent of {total}. Add an id to see one step by step.", NO_TEXT, "", *_table(rows)])
+
+
+def guardrail_text(rows: Sequence[tuple[str, str, str, int]], held: int, total: int) -> str:
+    """How often each check ran and what it decided."""
+    lines = [f"Decisions of the safety checks in {held} of {total} traces."]
+    if held < total:
+        lines.append("The rest hold none: they are from before decisions were recorded, or failed before the first check.")
+    table = [("check", "ran", "let through", "stopped", "warned", "reasons")]
+    for check in (*CHECKS, *sorted({name for name, *_ in rows} - set(CHECKS))):  # a newer version may have saved others
+        found = [(decision, reason, count) for name, decision, reason, count in rows if name == check]
+        count = lambda decision: sum(number for made, _, number in found if made == decision)
+        reasons = ", ".join(f"{reason} {number}" for _, reason, number in found)
+        table.append((check, str(sum(number for *_, number in found)), str(count(ALLOWED)), str(count(REFUSED)), str(count(WARNED)), reasons))
+    return "\n".join([*lines, "", *_table(table), "", "A check that comes later runs less often, because an earlier one stopped the question.",
+                      "These are counts, not a score: they cannot say whether a decision was right."])
 
 
 def trace_text(trace: dict) -> str:

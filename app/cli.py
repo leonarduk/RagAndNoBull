@@ -30,7 +30,7 @@ from app.sources import SourceError, community_ids, corpus_raw_dir, load_sources
 from app.store import SQLiteStore, Store, StoreError
 from app.store_pgvector import PgVectorStore, PostgresIndex
 from app.trace import MODEL, PROVIDER, TraceError, TraceStore, Tracing
-from app.trace_text import NO_TEXT, list_text, trace_text
+from app.trace_text import NO_TEXT, guardrail_text, list_text, trace_text
 from app.train_status import TrainStatus, load_status_source
 from app.train_times import TrainTimes, load_timetable_source
 from app.weather import Weather, load_weather_source
@@ -79,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
                             description=f"List recent questions, or show what happened to one and why. {NO_TEXT}")
     traces.add_argument("corpus")
     traces.add_argument("id", nargs="?", help="the id from the list, or its first characters")
+    traces.add_argument("--guardrails", action="store_true", help="count what each safety check decided, over all the traces kept")
     traces.add_argument("-n", type=_positive, default=20, help="how many to list (default 20)")
     traces.add_argument("--config", default="config.yaml")
     traces.add_argument("--data-root", default="data")
@@ -351,6 +352,12 @@ def _traces(corpus: Path, args) -> int:
     store, on = _trace_store(corpus, args)
     if not on:
         print("Tracing is off in the configuration, so new questions are not recorded.")
+    if args.guardrails and args.id:
+        raise TraceError("--guardrails counts all the traces, so it takes no id")
+    if args.guardrails:
+        rows, held, total = store.guardrail_counts()
+        print(guardrail_text(rows, held, total) if total else f"No traces for {corpus.name} yet, in {store.path}.")
+        return 0
     if args.id:
         found = store.find(args.id)
         if len(found) > 1:
