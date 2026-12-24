@@ -34,13 +34,54 @@ jobs:
       - run: python -m pip install -e ".[test,pdf,certs,mcp]"
       - run: python -m pytest -ra
 
+  # Fails when search finds fewer golden passages than the minimum in travel/ci/gate.json. Needs no model or download.
+  retrieval:
+    name: retrieval check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e .
+      - run: python -m evals.gate travel
+
+  # The same store tests as above, on a real PostgreSQL server with pgvector.
+  pgvector:
+    name: pgvector store
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # an empty test database that only this job can reach
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[test,pgvector]"
+      - run: python -m pytest -ra -m service
+        env:
+          RAG_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:5432/postgres
+
   # One stable check name for the branch ruleset, whatever the matrix above contains.
   tests:
     name: tests
-    needs: pytest
+    needs: [pytest, retrieval, pgvector]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULT: ${{ needs.pytest.result }}
-        run: test "$RESULT" = success
+          PYTEST: ${{ needs.pytest.result }}
+          RETRIEVAL: ${{ needs.retrieval.result }}
+          PGVECTOR: ${{ needs.pgvector.result }}
+        run: test "$PYTEST" = success && test "$RETRIEVAL" = success && test "$PGVECTOR" = success
