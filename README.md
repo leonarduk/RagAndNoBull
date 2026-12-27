@@ -14,6 +14,8 @@ Its first subject is travel rules for Spain and Portugal, from 15 public web pag
 | Are the answers right? **Provisional:** marked by a second model | 20 of 29 | 51-83% |
 | Is every claim backed by the sources? **Provisional:** as above | 20 of 30 | 49-81% |
 
+The intervals are 95% Wilson score intervals, and they are wide because the samples are small (only 9 questions should be refused).
+
 Of the 38 questions, 29 have an answer in the sources and 9 should be refused. The last two totals differ because 1 of the 29 was refused and 2 others were answered that should have been refused: 28 + 2 = 30.
 
 - **The weak spot is the answers, not the search.** The marking model also missed real mistakes: a second reading by Claude, an AI model, found 16 to 19 right, not 20. No person has checked either.

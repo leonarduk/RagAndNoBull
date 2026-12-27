@@ -312,12 +312,12 @@ The travel corpus has 15 listed sources and 26 drafted questions; the owner has 
 
 ## Open items, risks and commands
 
-Eight items are open. Items 1, 2, 4 and 9 need the owner, and the agent can take the rest once asked.
+Six items are open. Items 1, 4 and 9 need the owner, and the agent can take the rest once asked.
 
 **Open items**
 
 1. Owner: turn on GitHub secret scanning and push protection.
-2. Owner: check licences for the 9 sources the questions use first (1 of those is confirmed), then the other 6, or drop them.
+2. **Done:** the owner confirmed the licence answers in `docs/source-licences.md`: 13 sources may be hosted, and the two Renfe pages may not.
 3. **Done:** tested k for the answer step in experiment (5). `ask` stays at 10.
 4. Owner: approve or change the proposed value in rule 9 (30 hand-checks).
 5. Agent, Week 2: fix Q17, which still says a passport issued over 10 years ago “could still be valid”. The judge marked it correct; only the support check caught it. Q26, the other conflict question, was marked correct and supported. Experiment (6): two prompt wordings fixed Q17 but made Q26 and Q44 worse, so it needs a fix that does not touch the shared prompt. Experiment (7), a second check by the same local model, failed before it reached Q17. Experiment (5): 5 passages fixed Q17 but made more answers worse.
