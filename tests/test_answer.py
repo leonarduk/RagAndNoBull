@@ -135,6 +135,33 @@ def test_cli_ask_refuses_live_data_with_the_corpus_message(corpus, tmp_path, cap
     assert "needs a message" in capsys.readouterr().err
 
 
+def test_cli_ask_applies_min_score_from_the_config(corpus, tmp_path, capsys, monkeypatch):
+    # --embedder hash reads no config, so take the configured path, with the model server replaced
+    monkeypatch.setattr("app.cli.check_role", lambda assignment, probe=False: "embed: offline")
+    monkeypatch.setattr("app.cli.build_embedder", lambda config: HashEmbedder())
+    config = tmp_path / "config.yaml"
+    common = ["--data-root", str(tmp_path / "data"), "--config", str(config)]
+
+    def set_min_score(min_score):
+        config.write_text(
+            "providers: {local: {base_url: 'http://127.0.0.1:1/v1'}}\n"
+            f"roles: {{embed: {{provider: local, model: m, min_score: {min_score}}}}}\n"
+            f"store: {{path: '{(tmp_path / 'index.sqlite').as_posix()}'}}\n",
+            encoding="utf-8",
+        )
+
+    set_min_score(1.01)  # above any cosine score
+    assert main(["ingest", str(corpus), *common]) == 0
+    capsys.readouterr()
+    ask = ["ask", str(corpus), "How long must my passport be valid?", *common]
+    generator = FakeGenerator(["Three months [1]."])
+    assert main(ask, generator=generator) == 0
+    assert "Not covered" in capsys.readouterr().out and generator.calls == []
+    set_min_score(0.1)
+    assert main(ask, generator=generator) == 0
+    assert "Three months [1]." in capsys.readouterr().out and len(generator.calls) == 1
+
+
 def test_community_sources_are_marked_for_the_model():
     system, user = build_messages("?", CHUNKS[:2], community={"s2"})
     assert "[1] Page 1 (retrieved" in user["content"] and "[2] Page 2 (community-written, retrieved" in user["content"]

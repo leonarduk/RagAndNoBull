@@ -81,9 +81,10 @@ def test_the_commands_build_and_score(corpus, tmp_path, capsys):
 
 
 def test_the_travel_page_has_a_credit_for_every_licence_and_no_held_out_example():
-    page = load_page("travel")
-    assert {entry.licence for entry in releases.public_sources(Path("travel"))} <= set(page.credits)
-    with open("travel/golden.csv", encoding="utf-8", newline="") as handle:
+    travel = Path(__file__).resolve().parents[1] / "travel"
+    page = load_page(travel)
+    assert {entry.licence for entry in releases.public_sources(travel)} <= set(page.credits)
+    with open(travel / "golden.csv", encoding="utf-8", newline="") as handle:
         held_out = [set(row["question"].lower().rstrip("?").split()) for row in csv.DictReader(handle) if row["held_out"] == "yes"]
     for example in page.examples:
         words = set(example.lower().rstrip("?").split())
