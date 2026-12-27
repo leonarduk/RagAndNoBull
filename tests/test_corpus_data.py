@@ -1,9 +1,14 @@
 """Consistency checks over every corpus folder (any top-level <corpus>/sources.yaml)."""
 import csv
+import datetime
 import hashlib
+import json
+import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
+import yaml
 
 from app.golden import load_golden, parse_passages
 from app.live_data import load_live_data
@@ -71,6 +76,21 @@ def test_the_notice_for_the_committed_pages_is_up_to_date():
     assert (folder / gate.NOTICE).read_text(encoding="utf-8") == gate._notice(gate.committed_sources(folder.parent), folder)
 
 
+def test_the_travel_notice_credits_every_page_the_golden_set_quotes():
+    """Quoted text keeps its publisher's licence, so each quoted page needs its credit in travel/NOTICE.md."""
+    corpus = ROOT / "travel"
+    entries = {entry.id: entry for entry in load_sources(corpus / "sources.yaml")}
+    retrieved = {s["id"]: s["retrieved_on"] for s in json.loads((corpus / "snapshot.json").read_text(encoding="utf-8"))["sources"]}
+    quoted = Counter(passage.source_id for row in load_golden(corpus) for alternatives in parse_passages(row["expected_snippet"])
+                     for passage in alternatives if not passage.sha256)
+    expected = {f"| `{i}` | [{entries[i].title}]({entries[i].url}) | {entries[i].publisher} | {entries[i].licence} | {retrieved[i]} | {count} |"
+                for i, count in quoted.items()}
+    notice = (corpus / "NOTICE.md").read_text(encoding="utf-8")
+    listed = {line for line in notice.splitlines() if line.startswith("| `")}
+    assert listed == expected, f"travel/NOTICE.md and the quotes in golden.csv differ: {sorted(listed ^ expected)}"
+    assert f"quotes {sum(quoted.values())} short passages" in notice
+
+
 def test_a_python_version_question_is_live_only_next_to_a_date():
     rules = load_live_data(ROOT / "python-docs")
     assert not rules.matches("Which version of Python added pathlib?") and not rules.matches("What changed in that release?")
@@ -83,3 +103,25 @@ def test_sources_without_reuse_terms_stay_on_this_computer(corpus):
     for entry in load_sources(corpus / "sources.yaml"):
         if entry.licence.startswith(("None stated", "All rights reserved")):
             assert entry.local_only, f"{entry.id} has no licence to reuse it, so mark it local_only"
+
+
+@pytest.mark.parametrize("corpus", CORPORA, ids=lambda p: p.name)
+def test_a_verified_licence_has_its_evidence_and_the_date_it_was_checked(corpus):
+    """licence_verified lets a source into the committed pages and the public page, so it must say what was read, and when."""
+    for item in yaml.safe_load((corpus / "sources.yaml").read_text(encoding="utf-8"))["sources"]:
+        if not item.get("licence_verified"):
+            continue
+        evidence = str(item.get("licence_evidence") or "").strip()
+        assert evidence and not evidence.lower().startswith("not yet checked"), f"{item['id']} is marked licence_verified without licence_evidence"
+        assert type(item.get("checked_on")) is datetime.date, f"{item['id']} is marked licence_verified without a checked_on date (YYYY-MM-DD)"
+
+
+def test_the_licence_document_and_the_travel_manifest_list_the_same_sources():
+    """docs/source-licences.md is the record behind licence_verified in travel/sources.yaml. Its table has one row per source."""
+    rows = re.findall(r"^\| \[([^\]]+)\]\(([^)]+)\) \|", (ROOT / "docs" / "source-licences.md").read_text(encoding="utf-8"), re.MULTILINE)
+    documented = dict(rows)
+    assert len(documented) == len(rows), "docs/source-licences.md lists a source twice"
+    listed = {entry.id: entry.url for entry in load_sources(ROOT / "travel" / "sources.yaml")}
+    assert set(documented) == set(listed), (
+        f"only in docs/source-licences.md: {sorted(set(documented) - set(listed))}; only in travel/sources.yaml: {sorted(set(listed) - set(documented))}")
+    assert documented == listed, f"a different address in the two files: {sorted(i for i in listed if documented[i] != listed[i])}"
